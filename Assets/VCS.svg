@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<rect x="4" y="4" width="248" height="248" rx="48" fill="#0d2130"/>
+<g fill="#42ddc4">
+<path d="M40 41H172V56H188V72H201V90H188V106H202V121H183V138H64L55 151H29V52Q29 41 40 41Z"/>
+<path d="M142 138H183V151H151Z"/>
+<path d="M180 34h15v15h-15zM204 48h13v13h-13zM218 25h10v10h-10zM210 74h16v16h-16zM201 98h12v12h-12zM191 130h16v16h-16z"/>
+<rect x="218" y="115" width="11" height="11" opacity=".65"/>
+</g>
+<rect x="45" y="65" width="127" height="49" rx="16" fill="#0d2130"/>
+<g fill="#f5ffff"><circle cx="71" cy="89.5" r="15"/><circle cx="146" cy="89.5" r="15"/>
+<path d="M42 168H60L73 206L86 168H103L82 224H64Z M151 171V185Q120 172 120 196Q120 219 151 207V222Q103 236 103 196Q103 157 151 171Z M208 170V183Q178 175 178 184C178 192 211 185 211 207Q211 232 161 222V208Q194 218 194 208C194 201 161 207 161 185Q161 161 208 170Z"/>
+</g></svg>

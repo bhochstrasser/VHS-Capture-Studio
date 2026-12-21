@@ -1,0 +1,169 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Studio;
+
+internal enum OutputKind { Working, Nvidia, Software }
+
+internal sealed partial class RangeExport(string ffmpeg,string probe,Action<string> log)
+{
+    internal Func<string,long> Space {get;init;} = Workspace.AvailableBytes;
+    internal void CheckSpace(string folder)
+    {
+        if (Space(folder) < 64L * 1024 * 1024)
+            throw new IOException("Less than 64 MiB free on the export drive. Free space or choose another destination.");
+    }
+
+    public OutputSettings? Settings {get;init;}
+    private static string Seconds(double value) => value.ToString("0.######",CultureInfo.InvariantCulture);
+    internal static string Destination(string folder,Cut cut,OutputKind kind) =>
+        Path.Combine(folder,cut.Name+(kind==OutputKind.Working ? ".mkv" : ".mp4"));
+
+    // Protect the open recording while allowing its name in another output directory.
+    internal static bool MatchesSource(string source, string destination) =>
+        string.Equals(Path.GetFullPath(source), Path.GetFullPath(destination), StringComparison.OrdinalIgnoreCase);
+
+    internal static List<string> Arguments(string path,Cut cut,OutputKind kind,bool? interlaced,string output,Restoration? defaults=null,bool audio=true,FrameSize frame=default,Finishing? finish=null,OutputSettings? options=null)
+    {
+        var args=new List<string>{"-nostdin","-hide_banner","-loglevel","error","-xerror","-n","-progress","pipe:1",
+            "-ss",Seconds(cut.Start),"-i",path,"-t",Seconds(cut.End-cut.Start),
+            "-map","0:V:0","-map","0:a:0?","-map_chapters","-1","-map_metadata","-1","-fps_mode",kind==OutputKind.Working?"passthrough":"cfr"};
+        if(kind!=OutputKind.Working)
+        {
+            var restore=cut.Effective(defaults??new());
+            var fx=finish??new();
+            var vf=new[]{Deinterlace(interlaced,options?.Scan??ScanMode.Auto),restore.Video(frame),fx.Effects(cut.End-cut.Start,false)};
+            var af=new[]{restore.Audio(),fx.Effects(cut.End-cut.Start,true)};
+            if(vf.Any(x=>x!=""))args.AddRange(["-vf",string.Join(",",vf.Where(x=>x!=""))]);
+            if(audio && af.Any(x=>x!=""))args.AddRange(["-af",string.Join(",",af.Where(x=>x!=""))]);
+        }
+        AddEncoder(args,kind,options);
+        args.Add(output);
+        return args;
+    }
+
+    private static string Deinterlace(bool? scan,ScanMode mode)
+    {
+        if(mode==ScanMode.Auto && scan==false)return "";
+        string cadence=mode==ScanMode.Frame?"send_frame":"send_field";
+        string apply=mode!=ScanMode.Auto || scan==true?"all":"interlaced";
+        return $"bwdif=mode={cadence}:parity=auto:deint={apply},fps=source_fps";
+    }
+
+    private static void AddEncoder(List<string> args,OutputKind kind,OutputSettings? options)
+    {
+        if(kind==OutputKind.Working)
+            args.AddRange(["-c:v","ffv1","-level","3","-g","1","-slicecrc","1","-c:a","pcm_s16le","-f","matroska"]);
+        else (options??new(Speed:kind==OutputKind.Software?7:6)).Encode(args,kind);
+    }
+
+    private async Task Execute(string exe,IEnumerable<string> args,Action<string> line,CancellationToken token,bool strict=false)
+    {
+        token.ThrowIfCancellationRequested();
+        var start=new ProcessStartInfo(exe){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
+        foreach(var a in args) start.ArgumentList.Add(a);
+        log(exe+" "+string.Join(" ",args));
+        using var process=Process.Start(start) ?? throw new IOException("Could not start media tool.");
+        void Kill() { try { if(!process.HasExited) process.Kill(true); } catch(Exception ex){log(ex.Message);} }
+        using var registration=token.Register(Kill);
+        var errors=process.StandardError.ReadToEndAsync();
+        try
+        {
+            while(await process.StandardOutput.ReadLineAsync(token) is string text) line(text);
+            await process.WaitForExitAsync(token);
+            token.ThrowIfCancellationRequested();
+            string error=(await errors).Trim();
+            if(error.Length>0 && process.ExitCode==0 && !strict && exe!=probe) log(error);
+            if(process.ExitCode!=0 || ((strict || exe==probe) && error.Length>0))
+            {
+                log(error);
+                throw new IOException(error.Length>0 ? error[..Math.Min(450,error.Length)] : "Media tool failed with exit code "+process.ExitCode);
+            }
+        }
+        finally { Kill(); await process.WaitForExitAsync(); }
+    }
+
+    internal async Task<string> One(Clip clip,Cut cut,string folder,OutputKind kind,PlaybackInfo info,
+        Action<ExportProgress> progress,CancellationToken token,Restoration? defaults=null,ReplaceConsent? consent=null,Cut[]? join=null,Finishing? finish=null)
+    {
+        token.ThrowIfCancellationRequested();
+        if(join==null)cut.Validate(info.Duration>0 ? info.Duration+.25 : double.MaxValue);
+        else cut.Validate(double.MaxValue);
+        Edits.CheckSource(clip);
+        var dest=Destination(folder,cut,kind);
+        if(MatchesSource(clip.FullPath,dest))
+            throw new IOException("The output path matches the source recording. Change the folder, name or export format.");
+        Directory.CreateDirectory(folder);
+        CheckSpace(folder);
+        if(consent!=null)consent.Check(dest);
+        else if(File.Exists(dest)) throw new IOException("Already exists: "+dest);
+        var part=Path.Combine(folder,".vcs-"+Guid.NewGuid().ToString("N")+".partial");
+        double duration=cut.End-cut.Start;
+        try
+        {
+            var args=join!=null?Joined(clip.FullPath,join,kind,info,part,defaults??new(),finish??new(),Settings):Arguments(clip.FullPath,cut,kind,info.Interlaced,part,defaults,info.Audio!="No audio stream",info.Frame,finish,Settings);
+            var clock=new ExportClock("Encoding",duration,progress);
+            progress(new("Encoding",0));
+            long lastCheck = Environment.TickCount64;
+            await Execute(ffmpeg,args,line =>
+            {
+                clock.Add(line);
+                long now = Environment.TickCount64;
+                if (now - lastCheck < 1000) return;
+                CheckSpace(folder);
+                lastCheck = now;
+            },token);
+            clock.Complete();
+            EncodeSeconds+=clock.Seconds;
+            log($"Encoding · {clock.Frames} frames · {clock.Seconds:F2} s · {duration/Math.Max(.001,clock.Seconds):F1}×");
+            progress(new("Checking timing…"));
+            var timing=new PacketTiming();
+            await Execute(probe,["-v","error","-show_packets","-show_entries","packet=stream_index,pts_time,duration_time",
+                "-of","csv=p=0",part],timing.Add,token);
+            string warning=timing.Check(duration,info.Audio!="No audio stream");
+            await Verify(part,kind,clock.Frames,duration,progress,token);
+            Edits.CheckSource(clip);
+            token.ThrowIfCancellationRequested();
+            if(consent==null)File.Move(part,dest,false);
+            else
+            {
+                consent.Check(dest);
+                token.ThrowIfCancellationRequested();
+                File.Replace(part,dest,null);
+            }
+            log("Saved "+dest+" "+warning);
+            return warning;
+        }
+        finally { if(File.Exists(part)) File.Delete(part); }
+    }
+}
+
+internal sealed class PacketTiming
+{
+    private readonly double[] first={double.PositiveInfinity,double.PositiveInfinity},end={0,0};
+    private double gap;
+    private static bool Parse(string s,out double n)=>double.TryParse(s,NumberStyles.Float,CultureInfo.InvariantCulture,out n)&&double.IsFinite(n);
+    internal void Add(string line)
+    {
+        var f=line.Split(',');
+        if(f.Length<3 || !int.TryParse(f[0],out int i) || i is <0 or >1 || !Parse(f[1],out double pts)) return;
+        if(i==1 && double.IsFinite(first[1])) gap=Math.Max(gap,Math.Abs(pts-end[1]));
+        first[i]=Math.Min(first[i],pts);
+        end[i]=Math.Max(end[i],pts+(Parse(f[2],out double d)?d:0));
+    }
+    internal string Check(double duration,bool audio)
+    {
+        if(!double.IsFinite(first[0]) || audio && !double.IsFinite(first[1])) throw new InvalidDataException("Missing expected video or audio.");
+        if(Math.Abs(end[0]-duration)>.5 || first[0]>.5) throw new InvalidDataException("Video timing differs from selection by more than 0.5 s. Check the source.");
+        if(!audio) return "";
+        double start=first[1]-first[0],finish=end[1]-end[0];
+        return gap>.0101 || Math.Abs(start)>.1 || Math.Abs(finish)>.1
+            ? $"Review sync. Audio start {start*1000:F0} ms, end {finish*1000:F0} ms relative to video, largest audio gap/overlap {gap*1000:F0} ms." : "";
+    }
+}

@@ -1,0 +1,44 @@
+@echo off
+setlocal EnableExtensions DisableDelayedExpansion
+pushd "%~dp0" || exit /b 1
+if not exist "VHSStudio.csproj" goto :project
+if not exist "VCS.iss" goto :project
+if not exist "Assets\VCS.ico" goto :project
+where dotnet.exe >nul 2>&1 || goto :sdk
+if defined ISCC if exist "%ISCC%" goto :publish
+set "ISCC="
+for %%I in (ISCC.exe) do set "ISCC=%%~$PATH:I"
+if defined ISCC goto :publish
+for %%D in ("%ProgramFiles(x86)%" "%ProgramFiles%" "%LOCALAPPDATA%\Programs") do for %%V in (7 6) do if not defined ISCC if exist "%%~D\Inno Setup %%V\ISCC.exe" set "ISCC=%%~D\Inno Setup %%V\ISCC.exe"
+if not defined ISCC goto :compiler
+
+:publish
+set "STAGE=obj\VCS-Installer-%RANDOM%-%RANDOM%"
+mkdir "%STAGE%" || goto :fail
+dotnet publish "VHSStudio.csproj" -c Release -r win-x64 --self-contained true -o "%STAGE%" -p:PublishSingleFile=false -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false
+if errorlevel 1 goto :fail
+for %%F in ("VHS Capture Studio.exe" "VHS Capture Studio.dll" "VHS Capture Studio.deps.json" "VHS Capture Studio.runtimeconfig.json" "coreclr.dll" "PresentationFramework.dll") do if not exist "%STAGE%\%%~F" goto :missing
+"%ISCC%" "/DPublishDir=%STAGE%" "VCS.iss"
+if errorlevel 1 goto :fail
+rmdir /s /q "%STAGE%"
+echo Installer ready in "%CD%\bin\Installer"
+popd
+pause
+exit /b 0
+
+:project
+echo Extract both files next to VHSStudio.csproj and the Assets folder.
+goto :fail
+:sdk
+echo Install the .NET 11 SDK on the build PC.
+goto :fail
+:compiler
+echo Install Inno Setup 6.3 or newer, or set ISCC to the full path of ISCC.exe.
+goto :fail
+:missing
+echo Missing published file. Check the publish output above.
+:fail
+echo Build failed. Do not use an older installer from a previous build.
+popd
+pause
+exit /b 1

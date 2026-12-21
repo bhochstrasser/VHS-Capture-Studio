@@ -1,0 +1,829 @@
+<Window x:Class="Studio.MainWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:local="clr-namespace:Studio"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Icon="Assets/VCS.ico" Title="VHS Capture Studio" Width="1100" Height="700" MinWidth="800" MinHeight="520"
+ Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource Ink}"
+ FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+ <Window.Resources>
+  <!-- Vertical viewers reserve a fixed hit area even in popup lists. -->
+  <ControlTemplate x:Key="PanelScroll" TargetType="ScrollViewer">
+   <Grid Background="Transparent">
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" Margin="{TemplateBinding Padding}"
+      Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+      CanContentScroll="{TemplateBinding CanContentScroll}"/>
+    <ScrollBar x:Name="PART_VerticalScrollBar" Grid.Column="1" Width="14" MinWidth="0"
+      Template="{StaticResource PanelBar}" Orientation="Vertical" Focusable="False"
+      Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"
+      Minimum="0" Maximum="{TemplateBinding ScrollableHeight}" ViewportSize="{TemplateBinding ViewportHeight}"
+      Value="{Binding VerticalOffset, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"/>
+   </Grid>
+  </ControlTemplate>
+  <Style x:Key="Adjust" TargetType="RepeatButton">
+   <Setter Property="Width" Value="21"/><Setter Property="Height" Value="23"/>
+   <Setter Property="Delay" Value="400"/><Setter Property="Interval" Value="90"/>
+   <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="Template"><Setter.Value>
+    <ControlTemplate TargetType="RepeatButton">
+     <Border Background="{DynamicResource ButtonBrush}" CornerRadius="4"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".4"/></Trigger>
+      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource Accent}"/></Trigger>
+      <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value=".7"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value></Setter>
+  </Style>
+  <Style TargetType="Button">
+   <Setter Property="Padding" Value="15,9"/>
+   <Setter Property="Background" Value="{DynamicResource ButtonBrush}"/>
+   <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="BorderBrush" Value="Transparent"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Button">
+      <Border x:Name="Frame" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}"
+       Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+       <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" RecognizesAccessKey="True"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+       <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Ink}"/></Trigger>
+       <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Opacity" Value="0.7"/></Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value="0.45"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+  <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="Background" Value="{DynamicResource Accent}"/>
+   <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
+  </Style>
+  <Style x:Key="Label" TargetType="TextBlock">
+   <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+   <Setter Property="FontSize" Value="12"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+  </Style>
+  <Style TargetType="ListBox">
+   <Setter Property="Background" Value="Transparent"/>
+   <Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+  </Style>
+  <Style TargetType="ListBoxItem">
+   <Setter Property="Padding" Value="12,13"/>
+   <Setter Property="Margin" Value="0,1"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="ListBoxItem">
+      <Border x:Name="Row" Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="6" BorderThickness="1" BorderBrush="Transparent">
+       <ContentPresenter VerticalAlignment="Center"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource ButtonBrush}"/></Trigger>
+       <Trigger Property="IsSelected" Value="True">
+        <Setter TargetName="Row" Property="Background" Value="{DynamicResource Selected}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+       </Trigger>
+       <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+  <Style TargetType="ComboBoxItem">
+   <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="ComboBoxItem">
+      <Border x:Name="Choice" Padding="12,9" Background="Transparent" CornerRadius="4">
+       <TextBlock Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" TextWrapping="Wrap"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsSelected" Value="True"><Setter TargetName="Choice" Property="Background" Value="{DynamicResource Selected}"/></Trigger>
+       <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Choice" Property="Background" Value="{DynamicResource ButtonBrush}"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+  <Style TargetType="ComboBox">
+   <Setter Property="Margin" Value="0,6,0,14"/>
+   <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="MaxDropDownHeight" Value="270"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="ComboBox">
+      <Grid>
+       <ToggleButton Focusable="False" ClickMode="Press" Cursor="Hand"
+         IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+        <ToggleButton.Template>
+         <ControlTemplate TargetType="ToggleButton">
+          <Border CornerRadius="6" Background="{DynamicResource ButtonBrush}"/>
+         </ControlTemplate>
+        </ToggleButton.Template>
+       </ToggleButton>
+       <Border x:Name="Outline" BorderThickness="1" CornerRadius="6" Padding="12,10" IsHitTestVisible="False">
+        <DockPanel>
+         <Path DockPanel.Dock="Right" Data="M 0,0 L 5,5 10,0" StrokeThickness="1.6" Stroke="{DynamicResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+         <TextBlock x:Name="Selection" Text="{Binding SelectedItem, RelativeSource={RelativeSource TemplatedParent}}" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+       </Border>
+       <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" Focusable="False">
+        <Border CornerRadius="6" Padding="4" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Muted}" BorderThickness="1"
+          Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
+         <ScrollViewer Template="{StaticResource PanelScroll}" CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer>
+        </Border>
+       </Popup>
+      </Grid>
+      <ControlTemplate.Triggers>
+       <Trigger Property="SelectedIndex" Value="-1">
+        <Setter TargetName="Selection" Property="TextBlock.Foreground" Value="{DynamicResource Muted}"/>
+        <Setter TargetName="Selection" Property="TextBlock.Text" Value="Select…"/>
+       </Trigger>
+       <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Outline" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Outline" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".6"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+ </Window.Resources>
+
+ <Grid>
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+  <DockPanel x:Name="TopBar" Margin="24,16">
+   <Button DockPanel.Dock="Right" x:Name="Theme" Click="ToggleTheme" Padding="14,7"/>
+   <Button x:Name="SetupTab" DockPanel.Dock="Right" Content="Settings" Click="SwitchPage" Margin="0,0,12,0" Padding="11,7"/>
+   <Button x:Name="LiveTab" DockPanel.Dock="Right" Content="Capture" Click="SwitchPage" Margin="0,0,4,0" Padding="11,7"/>
+   <Button x:Name="LibraryTab" DockPanel.Dock="Right" Content="Workspace" Click="SwitchPage" Margin="0,0,4,0" Padding="11,7"/>
+   <Image Source="Assets/VCS.png" Width="38" Margin="0,0,13,0"/>
+   <TextBlock FontWeight="SemiBold" FontSize="21" VerticalAlignment="Center" Text="VHS Capture Studio"/>
+   <TextBlock x:Name="AppVersion" Margin="12,3,0,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+  </DockPanel>
+  <Border x:Name="WorkspaceHeader" Grid.Row="1" Background="{DynamicResource Surface}" Padding="20,14" CornerRadius="10" Margin="24,0,24,14">
+   <DockPanel>
+    <Button DockPanel.Dock="Right" x:Name="Choose" Style="{StaticResource Primary}" Click="PickWorkspace" Margin="12,0,0,0">Choose workspace</Button>
+    <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
+     <DockPanel>
+      <Button DockPanel.Dock="Right" Click="ResetOutputFolder" x:Name="WorkspaceResetOutputFolder" Content="Reset" Padding="8,4"
+              ToolTip="Use the workspace Exports folder again. Files stay in place."/>
+      <Button DockPanel.Dock="Right" Click="PickOutputFolder" Content="Choose…" Margin="8,0" Padding="8,4"/>
+      <TextBlock x:Name="WorkspaceOutputLabel" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+     </DockPanel>
+     <TextBlock x:Name="WorkspaceOutputPath" Margin="0,4,0,0" MaxWidth="320" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap"/>
+    </StackPanel>
+    <StackPanel VerticalAlignment="Center">
+     <TextBlock Text="VIDEO WORKSPACE" Style="{StaticResource Label}"/>
+     <TextBlock x:Name="RootLabel" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" FontSize="15"/>
+    </StackPanel>
+   </DockPanel>
+  </Border>
+  <Grid x:Name="WorkspacePanel" Grid.Row="2" Margin="24,0">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="194"/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+   <Border Background="{DynamicResource Surface}" CornerRadius="10" Padding="12,18">
+    <DockPanel>
+     <TextBlock DockPanel.Dock="Top" Text="FOLDERS" Margin="12,0,0,10" Style="{StaticResource Label}"/>
+     <StackPanel DockPanel.Dock="Bottom" Margin="12,0">
+      <TextBlock Text="AVAILABLE SPACE" Style="{StaticResource Label}"/>
+      <TextBlock x:Name="FreeSpace" Text="—" FontSize="21" FontWeight="SemiBold" Margin="0,4,0,0"/>
+     </StackPanel>
+     <ListBox x:Name="Folders" SelectionChanged="SelectFolder" AutomationProperties.Name="Workspace folders">
+      <ListBox.ItemTemplate>
+       <DataTemplate>
+        <StackPanel Orientation="Horizontal">
+         <Path Data="M1,3 H7 L9,5 H17 V15 H1 Z M1,7 H17" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=ListBoxItem}}" StrokeLineJoin="Round" StrokeThickness="1.4" VerticalAlignment="Center" Margin="0,0,10,0"/>
+         <TextBlock Text="{Binding}" FontWeight="SemiBold"/>
+        </StackPanel>
+       </DataTemplate>
+      </ListBox.ItemTemplate>
+     </ListBox>
+    </DockPanel>
+   </Border>
+   <Border Grid.Column="2" Background="{DynamicResource Surface}" CornerRadius="10" Padding="18,16">
+    <Grid>
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <DockPanel>
+      <Button DockPanel.Dock="Right" x:Name="Browse" Click="OpenFolder" Padding="12,7">Open folder</Button>
+      <Button DockPanel.Dock="Right" Click="Refresh" Margin="0,0,8,0" Padding="12,7" ToolTip="Refresh (F5)">Refresh</Button>
+      <TextBlock x:Name="Heading" FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center"/>
+     </DockPanel>
+     <Grid x:Name="SortHeaders" Grid.Row="1" Margin="13,18,13,7">
+      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="162"/><ColumnDefinition Width="84"/><ColumnDefinition Width="85"/></Grid.ColumnDefinitions>
+      <Button Grid.Column="0" HorizontalAlignment="Left" Tag="Name" Click="ChangeSort" Padding="1,3" Background="Transparent" Foreground="{DynamicResource Muted}" FontSize="12" ToolTip="Sort by name">FILE NAME</Button>
+      <Button Grid.Column="1" HorizontalAlignment="Left" Tag="Modified" Click="ChangeSort" Padding="1,3" Background="Transparent" Foreground="{DynamicResource Muted}" FontSize="12" ToolTip="Sort by modified">MODIFIED ▼</Button>
+      <Button Grid.Column="2" HorizontalAlignment="Right" Tag="Size" Click="ChangeSort" Padding="1,3" Background="Transparent" Foreground="{DynamicResource Muted}" FontSize="12" ToolTip="Sort by size">SIZE</Button>
+      <Button Grid.Column="3" HorizontalAlignment="Right" Tag="Length" Click="ChangeSort" Padding="1,3" Background="Transparent" Foreground="{DynamicResource Muted}" FontSize="12" ToolTip="Sort by length">LENGTH</Button>
+     </Grid>
+     <Grid Grid.Row="2">
+      <ListBox x:Name="Videos" AutomationProperties.Name="Video files" MouseDoubleClick="DoubleClickClip" KeyDown="ClipKey" SelectionChanged="SelectClip">
+       <ListBox.ItemTemplate>
+        <DataTemplate>
+         <Grid ToolTip="{Binding FullPath}">
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="162"/><ColumnDefinition Width="84"/><ColumnDefinition Width="85"/></Grid.ColumnDefinitions>
+          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+          <TextBlock Grid.Column="1" Text="{Binding Date}" Foreground="{DynamicResource Muted}" FontSize="13"/>
+          <TextBlock Grid.Column="3" Text="{Binding Length}" FontFamily="Consolas" TextAlignment="Right" FontSize="13"/>
+          <TextBlock Grid.Column="2" Text="{Binding Size}" TextAlignment="Right" FontSize="13"/>
+         </Grid>
+        </DataTemplate>
+       </ListBox.ItemTemplate>
+      </ListBox>
+      <StackPanel x:Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="390">
+       <TextBlock x:Name="Hint" TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="6"/>
+       <Button x:Name="Create" Click="CreateFolder" Visibility="Collapsed" HorizontalAlignment="Center" Margin="0,6,0,0">Create folder</Button>
+      </StackPanel>
+     </Grid>
+     <DockPanel Grid.Row="3" Margin="0,12,0,0">
+      <Button x:Name="Play" IsEnabled="False" DockPanel.Dock="Right" Click="OpenClip" Style="{StaticResource Primary}" ToolTip="Play in VCS (Enter)">Play selected</Button>
+      <Button x:Name="ExternalButton" IsEnabled="False" DockPanel.Dock="Right" Click="OpenExternal" Margin="0,0,8,0" ToolTip="Open with the default Windows player">Open externally</Button>
+      <TextBlock x:Name="Summary" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
+     </DockPanel>
+    </Grid>
+   </Border>
+  </Grid>
+  <Grid x:Name="PlayerPage" Grid.Row="1" Grid.RowSpan="2" Margin="24,0" Visibility="Collapsed" Focusable="True">
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <DockPanel x:Name="PlayerHeader" Margin="0,0,0,10">
+    <Button Click="BackToFiles" Padding="12,7" DockPanel.Dock="Left" Margin="0,0,14,0">‹  Back</Button>
+    <Button Click="OpenExternal" Padding="12,7" DockPanel.Dock="Right" Margin="8,0,0,0">Open externally</Button>
+    <Button x:Name="InfoButton" Click="ToggleInfo" Padding="12,7" DockPanel.Dock="Right">Recording info</Button>
+    <Button x:Name="EditButton" DockPanel.Dock="Right" Margin="0,0,8,0" Padding="14,7" Click="ToggleEditor" Style="{StaticResource Primary}">Edit</Button>
+    <TextBlock x:Name="ClipTitle" FontWeight="SemiBold" FontSize="17" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+   </DockPanel>
+   <DockPanel Grid.Row="1">
+    <Border x:Name="RestorePanel" DockPanel.Dock="Right" Background="{DynamicResource Surface}" Margin="12,0,0,0" Width="352" CornerRadius="9" Visibility="Collapsed" Padding="12">
+     <DockPanel>
+      <StackPanel DockPanel.Dock="Top">
+       <DockPanel>
+        <Button x:Name="CompareLook" DockPanel.Dock="Right" Padding="8,5" Click="CompareRestore" ToolTip="Switch both picture and sound without changing export settings">Show original</Button>
+        <TextBlock Text="Restoration" VerticalAlignment="Center" FontSize="17" FontWeight="SemiBold"/>
+       </DockPanel>
+       <TextBlock x:Name="RestoreTitle" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Accent}" Margin="0,6,0,6"/>
+      </StackPanel>
+      <UniformGrid DockPanel.Dock="Bottom" Columns="3" Margin="0,9,0,0">
+       <Button Content="Reset all" Padding="6,7" Click="NeutralRestore"/>
+       <Button Content="Cancel" Padding="6,7" Margin="5,0" Click="CancelRestore"/>
+       <Button x:Name="ApplyLook" Style="{StaticResource Primary}" Padding="6,7" Click="ApplyRestore" Content="Apply"/>
+      </UniformGrid>
+      <ScrollViewer Template="{StaticResource PanelScroll}" x:Name="RestoreScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
+       <StackPanel>
+        <ComboBox x:Name="RestoreMode" Margin="0,2,0,8" AutomationProperties.Name="Range restoration mode"/>
+        <TextBlock x:Name="RestoreHelp" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Muted}" Margin="0,0,0,6"/>
+        <TextBlock x:Name="OutputGeometry" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource Accent}" Margin="0,0,0,8"/>
+        <StackPanel x:Name="RestoreControls">
+         <Expander Header="Video" IsExpanded="True" Foreground="{DynamicResource Ink}">
+          <StackPanel x:Name="VideoSliders" Margin="0,5,0,4"/>
+         </Expander>
+         <Expander Header="Edge treatment  ·  pixels" Foreground="{DynamicResource Ink}" Margin="0,6,0,4">
+          <StackPanel>
+           <ComboBox x:Name="EdgeChoice" AutomationProperties.Name="Edge treatment" Margin="0,6,0,2"/>
+           <StackPanel x:Name="CropSliders" Margin="0,5,0,4"/>
+           <TextBlock x:Name="EdgeHelp" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Muted}"/>
+          </StackPanel>
+         </Expander>
+         <Expander Header="Audio" IsExpanded="True" Foreground="{DynamicResource Ink}" Margin="0,6,0,0">
+          <StackPanel>
+           <TextBlock Text="CHANNEL MAPPING" Style="{StaticResource Label}" Margin="0,7,0,3"/>
+           <ComboBox x:Name="ChannelChoice" AutomationProperties.Name="Audio channel mapping" Margin="0,0,0,2"
+                     ToolTip="Applies before gain and limiting in editor playback and MP4 exports. MKV keeps the original channels."/>
+           <StackPanel x:Name="GainSliders" Margin="0,5,0,0"/>
+           <CheckBox x:Name="LimitPeaks" Content="Peak limiter  ·  −1 dBFS" Foreground="{DynamicResource Ink}" Margin="0,5,0,6"/>
+          </StackPanel>
+         </Expander>
+        </StackPanel>
+        <TextBlock Text="PLAYBACK PEAKS  ·  dBFS" Style="{StaticResource Label}" Margin="0,6,0,3"/>
+        <DockPanel><TextBlock x:Name="PeakLeft" DockPanel.Dock="Right" Width="75" TextAlignment="Right" FontSize="12"/><local:LevelBar x:Name="PeakL" Height="10" VerticalAlignment="Center" ToolTip="Highest sampled peak in the last 1.5 seconds" AutomationProperties.Name="L restoration peak in dBFS"/></DockPanel>
+        <DockPanel><TextBlock x:Name="PeakRight" DockPanel.Dock="Right" Width="75" TextAlignment="Right" FontSize="12"/><local:LevelBar x:Name="PeakR" Height="10" VerticalAlignment="Center" ToolTip="Highest sampled peak in the last 1.5 seconds" AutomationProperties.Name="R restoration peak in dBFS"/></DockPanel>
+        <StackPanel x:Name="PresetBox">
+         <TextBlock Text="PRESETS" Style="{StaticResource Label}" Margin="0,10,0,0"/>
+         <DockPanel Margin="0,5,0,5">
+          <Button Click="LoadLook" Content="Load" Padding="8,6" Width="62" Margin="5,0,0,0" DockPanel.Dock="Right"/>
+          <ComboBox x:Name="PresetList" Margin="0" AutomationProperties.Name="Saved presets"/>
+         </DockPanel>
+         <DockPanel>
+          <Button Click="SaveLook" Content="Save" Padding="8,6" Width="62" Margin="5,0,0,0" DockPanel.Dock="Right"/>
+          <TextBox x:Name="PresetName" Padding="6" MaxLength="64" AutomationProperties.Name="Preset name" ToolTip="Enter a preset name" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource ButtonBrush}" CaretBrush="{DynamicResource Accent}"/>
+         </DockPanel>
+        </StackPanel>
+       </StackPanel>
+      </ScrollViewer>
+     </DockPanel>
+    </Border>
+    <Border x:Name="EditorPanel" DockPanel.Dock="Right" Background="{DynamicResource Surface}" Margin="12,0,0,0" Width="326" CornerRadius="9" Visibility="Collapsed">
+     <DockPanel>
+      <StackPanel x:Name="ExportFooter" DockPanel.Dock="Bottom" Visibility="Collapsed" Margin="12,5,12,12">
+       <Button x:Name="CancelExport" Click="StopExport" Padding="8,7">Cancel export</Button>
+       <ProgressBar x:Name="ExportBar" Height="6" Margin="0,9,0,7" Foreground="{DynamicResource Accent}" Background="{DynamicResource ButtonBrush}" BorderThickness="0" Minimum="0" Maximum="1" AutomationProperties.Name="Current export stage"/>
+       <TextBlock x:Name="ExportFile" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{DynamicResource Muted}"/>
+       <DockPanel Margin="0,4,0,3">
+        <TextBlock x:Name="ExportPercent" DockPanel.Dock="Right" Foreground="{DynamicResource Accent}" FontWeight="SemiBold"/>
+        <TextBlock x:Name="ExportStage" FontWeight="SemiBold"/>
+       </DockPanel>
+       <TextBlock x:Name="ExportSpeed" Foreground="{DynamicResource Muted}" FontSize="12"/>
+       <TextBlock x:Name="ExportElapsed" Foreground="{DynamicResource Muted}" FontSize="12" Margin="0,2,0,0"/>
+      </StackPanel>
+     <ScrollViewer Template="{StaticResource PanelScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12">
+      <StackPanel>
+       <StackPanel x:Name="CutControls">
+        <DockPanel Margin="0,0,0,7">
+         <Button DockPanel.Dock="Right" Padding="9,4" Click="NewRange">New range</Button>
+         <TextBlock Style="{StaticResource Label}" VerticalAlignment="Center" Text="OUTPUT NAME"/>
+        </DockPanel>
+        <TextBox x:Name="CutName" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource Ink}" CaretBrush="{DynamicResource Accent}" BorderBrush="{DynamicResource ButtonBrush}" Padding="8,6" MaxLength="150" TextChanged="NameEdited" AutomationProperties.Name="Output name without extension"/>
+        <Grid Margin="0,8,0,0">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="88"/><ColumnDefinition/><ColumnDefinition Width="54"/></Grid.ColumnDefinitions>
+         <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+         <Button Click="MarkPoint" Tag="in" Padding="6,6" ToolTip="First moment to keep (I)">Mark In</Button>
+         <TextBlock x:Name="InClock" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="Consolas"/>
+         <Button Click="GoPoint" Tag="in" Grid.Column="2" Padding="4,6">Go</Button>
+         <Button Click="MarkPoint" Tag="out" Grid.Row="1" Padding="6,6" Margin="0,4,0,0" ToolTip="First moment to exclude (O)">Mark Out</Button>
+         <TextBlock x:Name="OutClock" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="Consolas"/>
+         <Button Click="GoPoint" Tag="out" Grid.Row="1" Grid.Column="2" Padding="4,6" Margin="0,4,0,0">Go</Button>
+        </Grid>
+        <DockPanel Margin="0,8">
+         <Button x:Name="PreviewRangeButton" DockPanel.Dock="Right" Click="PreviewRange" Padding="9,6">Preview</Button>
+         <TextBlock x:Name="CutDuration" VerticalAlignment="Center" Foreground="{DynamicResource Accent}"/>
+        </DockPanel>
+        <DockPanel>
+         <Button x:Name="RemoveRangeButton" DockPanel.Dock="Right" Padding="10,6" Margin="6,0,0,0" Click="RemoveRange">Remove</Button>
+         <Button x:Name="SaveRangeButton" Style="{StaticResource Primary}" Click="SaveRange" Padding="8,6">Add range</Button>
+        </DockPanel>
+        <TextBlock x:Name="RangeCount" Style="{StaticResource Label}" Margin="0,14,0,4"/>
+        <ListBox x:Name="RangeList" VirtualizingStackPanel.VirtualizationMode="Standard" AllowDrop="True" Drop="DropRange" DragOver="OverRange" MaxHeight="157" MinHeight="34" SelectionChanged="RangeSelected" AutomationProperties.Name="Saved ranges">
+         <ListBox.Template>
+          <ControlTemplate TargetType="ListBox">
+           <Border Background="{DynamicResource Surface}" CornerRadius="6">
+            <ScrollViewer Template="{StaticResource PanelScroll}" Focusable="False" CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+             <ItemsPresenter/>
+            </ScrollViewer>
+           </Border>
+          </ControlTemplate>
+         </ListBox.Template>
+         <ListBox.ItemTemplate><DataTemplate><DockPanel>
+          <TextBlock Text="⠿" FontSize="19" Cursor="SizeNS" VerticalAlignment="Center" Padding="0,4,8,4" PreviewMouseLeftButtonDown="ArmRange" MouseMove="DragRange" ToolTip="Drag to reorder"/>
+          <CheckBox DockPanel.Dock="Right" ToolTip="Include in joined export" VerticalAlignment="Center" Margin="6,0,0,0" Loaded="LoadPick" Click="PickRange"/>
+          <StackPanel>
+          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+          <TextBlock Text="{Binding Timing}" FontFamily="Consolas" FontSize="13" Margin="0,3,0,0"/>
+         </StackPanel></DockPanel></DataTemplate></ListBox.ItemTemplate>
+        </ListBox>
+        <DockPanel Margin="0,5,0,0">
+         <Button x:Name="Earlier" Content="↑" ToolTip="Move up" Padding="10,4" Click="MoveRange"/>
+         <Button x:Name="Later" Content="↓" ToolTip="Move down" Padding="10,4" Margin="4,0" Click="MoveRange"/>
+         <Button x:Name="SplitButton" Content="Split at playhead" Padding="5,4" Click="SplitRange"/>
+        </DockPanel>
+        <TextBlock Text="RESTORATION" Style="{StaticResource Label}" Margin="0,10,0,4"/>
+        <UniformGrid Columns="2">
+         <Button x:Name="RecordingLook" Click="OpenRestore" Padding="4,6" Margin="0,0,3,0">Recording</Button>
+         <Button Click="OpenRestore" Padding="4,6" Margin="3,0,0,0">This range</Button>
+        </UniformGrid>
+        <TextBlock x:Name="LookSummary" FontSize="12" TextWrapping="Wrap" Margin="0,5,0,0" Foreground="{DynamicResource Muted}"/>
+        <TextBlock Text="EXPORT FORMAT" Style="{StaticResource Label}" Margin="0,12,0,0"/>
+        <ComboBox x:Name="ExportFormat" AutomationProperties.Name="Export format" Margin="0,5,0,8"/>
+        <StackPanel Margin="0,0,0,8">
+         <DockPanel>
+          <Button DockPanel.Dock="Right" Click="ResetOutputFolder" x:Name="EditorResetOutputFolder" Padding="8,4" Content="Reset" ToolTip="Use workspace Exports"/>
+          <Button DockPanel.Dock="Right" Click="PickOutputFolder" Padding="8,4" Margin="6,0" Content="Choose…"/>
+          <TextBlock x:Name="EditorOutputLabel" TextWrapping="Wrap" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+         </DockPanel>
+         <TextBlock x:Name="EditorOutputPath" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+        </StackPanel>
+        <TextBlock x:Name="EncodeSummary" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Accent}" Margin="0,0,0,7"/>
+        <Expander Header="Advanced output" Margin="0,0,0,10" Foreground="{DynamicResource Ink}">
+         <StackPanel Margin="0,6,0,0">
+          <StackPanel.Resources>
+           <Style TargetType="TextBox">
+            <Setter Property="Background" Value="{DynamicResource CanvasBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ButtonBrush}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource Accent}"/>
+            <Setter Property="Padding" Value="7,5"/>
+           </Style>
+          </StackPanel.Resources>
+          <TextBlock Style="{StaticResource Label}" Text="MP4 PRESETS"/>
+          <DockPanel Margin="0,4,0,5">
+           <Button DockPanel.Dock="Right" Click="LoadOutput" Padding="10,5" Margin="5,0,0,0">Load</Button>
+           <ComboBox x:Name="OutputList" AutomationProperties.Name="MP4 presets" Margin="0"/>
+          </DockPanel>
+          <StackPanel x:Name="Mp4Options">
+           <DockPanel Margin="0,0,0,8">
+            <Button DockPanel.Dock="Right" Click="SaveOutput" Padding="10,5" Margin="5,0,0,0">Save</Button>
+            <TextBox x:Name="OutputTitle" MaxLength="64" AutomationProperties.Name="MP4 preset name" ToolTip="Name this output preset"/>
+           </DockPanel>
+           <TextBlock Text="ENCODER PRESET" Style="{StaticResource Label}"/>
+           <ComboBox x:Name="SpeedChoice" AutomationProperties.Name="Encoder preset" Margin="0,4,0,7"/>
+           <TextBlock Text="RATE CONTROL" Style="{StaticResource Label}"/>
+           <ComboBox x:Name="RateChoice" AutomationProperties.Name="Rate control" Margin="0,4,0,4"/>
+           <DockPanel x:Name="QualityRow" Margin="0,3">
+            <TextBlock VerticalAlignment="Center" Width="151" Text="Quality (1–51)"/>
+            <TextBox x:Name="QualityValue" Text="24" MaxLength="2" AutomationProperties.Name="Quality"/>
+           </DockPanel>
+           <DockPanel x:Name="BitrateRow" Margin="0,3">
+            <TextBlock VerticalAlignment="Center" Width="151" Text="Video (kbps)"/>
+            <TextBox x:Name="VideoRate" Text="5000" MaxLength="6" AutomationProperties.Name="Video kbps"/>
+           </DockPanel>
+           <DockPanel Margin="0,3,0,8">
+            <TextBlock VerticalAlignment="Center" Width="151" Text="AAC (kbps)"/>
+            <TextBox x:Name="AudioRate" Text="192" MaxLength="3" AutomationProperties.Name="AAC kbps"/>
+           </DockPanel>
+           <TextBlock Text="DEINTERLACING" Style="{StaticResource Label}"/>
+           <ComboBox x:Name="ScanChoice" Margin="0,4,0,5" AutomationProperties.Name="MP4 deinterlacing"/>
+           <TextBlock x:Name="OutputHint" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="0,0,0,6"/>
+           <Button Click="ResetOutput" Padding="5,5">Reset format settings</Button>
+          </StackPanel>
+         </StackPanel>
+        </Expander>
+        <CheckBox x:Name="PreferGpu" Content="Use NVDEC for MP4 verification" IsChecked="True" Foreground="{DynamicResource Ink}" Margin="0,1,0,9" ToolTip="Clear to verify on CPU. FFV1 always uses CPU."/>
+        <Expander x:Name="FinishBox" Header="MP4 finishing  ·  export only" Foreground="{DynamicResource Ink}" Margin="0,0,0,8">
+         <StackPanel>
+          <WrapPanel Margin="0,6">
+           <CheckBox x:Name="StartFade" Foreground="{DynamicResource Ink}" Content="Fade in" Margin="0,0,12,0"/>
+           <CheckBox x:Name="EndFade" Foreground="{DynamicResource Ink}" Content="Fade out"/>
+          </WrapPanel>
+          <CheckBox x:Name="Normalize" Foreground="{DynamicResource Ink}" Content="Normalize audio to −16 LUFS"/>
+          <DockPanel Margin="0,6">
+           <TextBlock VerticalAlignment="Center" Text="Audio offset (ms)  " />
+           <TextBox x:Name="AudioOffset" Text="0" Padding="4" ToolTip="Positive delays audio, negative advances it (±5000 ms)" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource Ink}" CaretBrush="{DynamicResource Accent}"/>
+          </DockPanel>
+         </StackPanel>
+        </Expander>
+        <UniformGrid Columns="2">
+         <Button x:Name="ExportOne" Click="ExportRanges" Padding="5,8" Margin="0,0,3,0">Export selected</Button>
+         <Button x:Name="ExportAll" Click="ExportRanges" Padding="5,8" Margin="3,0,0,0" Style="{StaticResource Primary}">Export all</Button>
+        </UniformGrid>
+        <Expander Header="Join checked ranges" Margin="0,10,0,0" Foreground="{DynamicResource Ink}">
+         <StackPanel>
+          <TextBlock x:Name="JoinSummary" FontSize="13" Margin="0,6" Foreground="{DynamicResource Accent}"/>
+          <DockPanel>
+           <Button DockPanel.Dock="Right" Click="ExportRanges" x:Name="JoinButton" Content="Join" Padding="10,5" Margin="5,0,0,0" Style="{StaticResource Primary}"/>
+           <TextBox x:Name="JoinName" Padding="6" MaxLength="150" ToolTip="Joined output name without extension" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource Ink}" CaretBrush="{DynamicResource Accent}"/>
+          </DockPanel>
+          <TextBlock Text="Uses the checked ranges in list order. Export all still saves separate files." TextWrapping="Wrap" Margin="0,5" FontSize="12" Foreground="{DynamicResource Muted}"/>
+         </StackPanel>
+        </Expander>
+       </StackPanel>
+       <TextBlock x:Name="EditStatus" TextWrapping="Wrap" Margin="0,7,0,0" Foreground="{DynamicResource Muted}"/>
+       <Button x:Name="ShowExports" Click="OpenExports" Margin="0,6,0,0" Padding="10,6" Visibility="Collapsed">Open Exports folder</Button>
+      </StackPanel>
+     </ScrollViewer>
+     </DockPanel>
+    </Border>
+    <Border x:Name="InfoPanel" Width="255" DockPanel.Dock="Right" Margin="12,0,0,0" Background="{DynamicResource Surface}" CornerRadius="9" Visibility="Collapsed">
+     <ScrollViewer Template="{StaticResource PanelScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="16">
+      <StackPanel>
+       <TextBlock Text="VIDEO" Style="{StaticResource Label}"/>
+       <TextBlock x:Name="VideoText" Margin="0,5,0,0" TextWrapping="Wrap"/>
+       <TextBlock x:Name="FormatText" Margin="0,5,0,16" TextWrapping="Wrap"/>
+       <TextBlock Text="AUDIO" Style="{StaticResource Label}"/>
+       <TextBlock x:Name="AudioText" Margin="0,5,0,16" TextWrapping="Wrap"/>
+       <TextBlock Text="FILE" Style="{StaticResource Label}"/>
+       <TextBlock x:Name="FileText" Margin="0,5,0,0" TextWrapping="Wrap"/>
+      </StackPanel>
+     </ScrollViewer>
+    </Border>
+    <Border Background="Black" MouseLeftButtonDown="MoviePictureClick">
+     <local:VideoHost x:Name="MpvHost" Focusable="False" IsHitTestVisible="False"/>
+    </Border>
+   </DockPanel>
+   <Border x:Name="TransportPanel" Grid.Row="2" CornerRadius="8" Background="{DynamicResource Surface}" Margin="0,8,0,0" Padding="12,7,12,10">
+    <StackPanel>
+     <DockPanel Margin="0,0,0,5">
+      <TextBlock x:Name="ElapsedLabel" DockPanel.Dock="Left" FontFamily="Consolas" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
+      <TextBlock x:Name="DurationLabel" DockPanel.Dock="Right" FontFamily="Consolas" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+      <Grid x:Name="SeekBar" Background="Transparent" Margin="12,0" Height="26" Cursor="Hand" MouseLeftButtonDown="ScrubStart"
+        MouseMove="ScrubMove" MouseLeftButtonUp="ScrubEnd" LostMouseCapture="ScrubLost" SizeChanged="TimelineSize" MouseLeave="TimelineLeave"
+        AutomationProperties.Name="Recording position">
+       <Border Height="5" Background="{DynamicResource ButtonBrush}" CornerRadius="3"/>
+       <Border x:Name="ProgressFill" Height="5" Width="0" Background="{DynamicResource Accent}" HorizontalAlignment="Left" CornerRadius="3"/>
+       <Border x:Name="SelectionBand" Height="13" Width="0" CornerRadius="2" HorizontalAlignment="Left" Background="{DynamicResource Caution}" Opacity=".65" Visibility="Collapsed"/>
+       <Ellipse x:Name="PlayHead" Width="13" Height="13" Fill="{DynamicResource Accent}" HorizontalAlignment="Left">
+        <Ellipse.RenderTransform><TranslateTransform x:Name="HeadOffset" X="-6.5"/></Ellipse.RenderTransform>
+       </Ellipse>
+      </Grid>
+     </DockPanel>
+     <DockPanel x:Name="TransportRow" LastChildFill="True" SizeChanged="TransportResize">
+      <StackPanel x:Name="SoundControls" DockPanel.Dock="Right" Orientation="Horizontal">
+       <StackPanel x:Name="TransportPeaks" Width="240" Margin="0,0,16,0" VerticalAlignment="Center"
+         ToolTip="Playback peaks in dBFS after channel mapping and effects, before volume and mute. The marker holds the highest sampled peak for 1.5 seconds.">
+         <DockPanel Height="15">
+          <TextBlock DockPanel.Dock="Right" Width="62" FontFamily="Consolas" FontSize="12" VerticalAlignment="Center"
+            TextAlignment="Right" Text="{Binding Text, ElementName=PeakLeft}"/>
+          <local:LevelBar x:Name="TransportPeakL" Height="9" VerticalAlignment="Center"
+            AutomationProperties.Name="L playback peak in dBFS"/>
+         </DockPanel>
+         <DockPanel Height="15">
+          <TextBlock DockPanel.Dock="Right" Width="62" FontFamily="Consolas" FontSize="12" VerticalAlignment="Center"
+            TextAlignment="Right" Text="{Binding Text, ElementName=PeakRight}"/>
+          <local:LevelBar x:Name="TransportPeakR" Height="9" VerticalAlignment="Center"
+            AutomationProperties.Name="R playback peak in dBFS"/>
+         </DockPanel>
+       </StackPanel>
+       <Button x:Name="DeintButton" Click="ChangeDeint" ToolTip="Toggle playback deinterlacing (D)" MinWidth="114" Padding="7,7" FontSize="13"/>
+       <Button x:Name="MovieMute" Click="MuteMovie" Padding="6,7" MinWidth="64" Margin="4,0" ToolTip="Mute or unmute (M)" FontSize="13"/>
+       <Slider x:Name="MovieVolume" Minimum="0" Maximum="100" Width="80" VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="1" IsMoveToPointEnabled="True" AutomationProperties.Name="Playback volume"/>
+       <Button x:Name="ScreenButton" Click="MovieScreen" Margin="10,0,0,0" Padding="10,7" ToolTip="Full screen (F11) • Exit (Esc)" FontFamily="Segoe MDL2 Assets" FontSize="16" AutomationProperties.Name="Toggle full screen">&#xE740;</Button>
+      </StackPanel>
+      <StackPanel x:Name="PlaybackKeys" Orientation="Horizontal" DockPanel.Dock="Left">
+       <Button Click="SkipClick" Tag="-10" Padding="8,7" ToolTip="Back 10 seconds (Shift + Left)">−10 s</Button>
+       <Button Click="SkipClick" Tag="-1" Margin="4,0,0,0" Padding="8,7" ToolTip="Back 1 second (Left)">−1 s</Button>
+       <Button Click="StepClick" Tag="-1" Margin="4,0,0,0" Padding="9,7" ToolTip="Previous frame (comma)">|◀</Button>
+       <Button x:Name="PlayPause" Click="PlayMovie" Style="{StaticResource Primary}" Margin="6,0,0,0" MinWidth="70" Padding="8,7" ToolTip="Play or pause (Space)"/>
+       <Button Click="StepClick" Tag="1" Margin="6,0,0,0" Padding="9,7" ToolTip="Next frame (period)">▶|</Button>
+       <Button Click="SkipClick" Tag="1" Margin="4,0,0,0" Padding="8,7" ToolTip="Forward 1 second (Right)">+1 s</Button>
+       <Button Click="SkipClick" Tag="10" Margin="4,0,0,0" Padding="8,7" ToolTip="Forward 10 seconds (Shift + Right)">+10 s</Button>
+      </StackPanel>
+      <StackPanel x:Name="HistoryPanel" Orientation="Horizontal" DockPanel.Dock="Left" Visibility="Collapsed" Margin="9,0,0,0">
+       <Button x:Name="UndoButton" Padding="8,7" FontFamily="Segoe MDL2 Assets" FontSize="15" Click="HistoryClick" ToolTip="Undo (Ctrl+Z)" AutomationProperties.Name="Undo">&#xE7A7;</Button>
+       <Button x:Name="RedoButton" Margin="4,0,0,0" Padding="8,7" FontFamily="Segoe MDL2 Assets" FontSize="15" Click="HistoryClick" ToolTip="Redo (Ctrl+Y)" AutomationProperties.Name="Redo">&#xE7A6;</Button>
+      </StackPanel>
+      <TextBlock x:Name="HoverTime" TextAlignment="Center" FontFamily="Consolas" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
+     </DockPanel>
+     <TextBlock x:Name="PlayerNotice" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Caution}" Visibility="Collapsed"/>
+    </StackPanel>
+   </Border>
+  </Grid>
+  <Grid x:Name="LivePage" Visibility="Collapsed" Grid.Row="1" Grid.RowSpan="2" Margin="24,0">
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <StackPanel>
+   <Border CornerRadius="10" Background="{DynamicResource Surface}" Padding="16,10" Margin="0,0,0,8">
+    <DockPanel>
+     <Button x:Name="PreviewAction" Content="Start preview" MinWidth="136" DockPanel.Dock="Right" Style="{StaticResource Primary}" Click="TogglePreview" IsEnabled="False"/>
+     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Margin="14,0,16,0">
+      <Ellipse x:Name="SignalLamp" Width="8" Height="8" Fill="{DynamicResource Muted}" Margin="0,0,7,0"/>
+      <TextBlock x:Name="LiveState" Text="Idle" VerticalAlignment="Center" FontWeight="SemiBold"/>
+     </StackPanel>
+     <TextBlock Text="PROFILE" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+     <ComboBox x:Name="LivePicker" SelectionChanged="ProfileChanged" AutomationProperties.Name="Select preview profile" Margin="0"/>
+    </DockPanel>
+   </Border>
+    <Border Background="{DynamicResource Surface}" CornerRadius="10" Padding="16,9" Margin="0,0,0,12">
+     <DockPanel>
+      <Button x:Name="Unity" ToolTipService.ShowOnDisabled="True" Click="UnityClick" DockPanel.Dock="Right" Content="Set 0 dB" IsEnabled="False" Padding="12,7" Margin="8,0,0,0"/>
+      <Button x:Name="GainRefresh" Click="GainRefreshClick" DockPanel.Dock="Right" Content="Recheck" Padding="12,7" Margin="8,0,0,0"/>
+      <Button x:Name="WindowsSound" ToolTipService.ShowOnDisabled="True" Click="WindowsLevelsClick" DockPanel.Dock="Right" Content="Windows sound" Padding="12,7" Margin="8,0,0,0" ToolTip="Open recording devices in Windows"/>
+      <TextBlock VerticalAlignment="Center" Style="{StaticResource Label}" Text="INPUT GAIN" Margin="0,0,12,0"/>
+      <TextBlock x:Name="GainValue" Text="—" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,0"/>
+      <TextBlock x:Name="GainNote" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="13"/>
+     </DockPanel>
+    </Border>
+   </StackPanel>
+   <Grid Grid.Row="1">
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition Width="294"/></Grid.ColumnDefinitions>
+    <Border CornerRadius="10" Background="#05090C" Padding="1" MouseLeftButtonDown="PictureClick">
+     <Grid>
+      <Viewbox Stretch="Uniform">
+       <Image x:Name="Picture" Width="4" Height="3" Stretch="Fill" RenderOptions.BitmapScalingMode="LowQuality"/>
+      </Viewbox>
+      <StackPanel x:Name="Standby" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="18" MaxWidth="410">
+       <Path Stroke="#7993A6" StrokeThickness="2" StrokeLineJoin="Round" Data="M 2,10 V2 H13 M35,2 H46 V10 M46,22 V30 H35 M13,30 H2 V22 M19,9 L30,16 L19,23 Z" HorizontalAlignment="Center"/>
+       <TextBlock x:Name="PictureTitle" Text="Preview is off" Foreground="#F0F6FA" FontSize="20" FontWeight="SemiBold" TextAlignment="Center" Margin="0,14,0,6"/>
+       <TextBlock x:Name="PictureHint" TextWrapping="Wrap" TextAlignment="Center" Foreground="#B2C3D2"/>
+      </StackPanel>
+     </Grid>
+    </Border>
+    <Border Grid.Column="2" CornerRadius="10" Background="{DynamicResource Surface}" Padding="16,14">
+     <ScrollViewer Template="{StaticResource PanelScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel>
+       <TextBlock Text="VIDEO INPUT" Style="{StaticResource Label}"/>
+       <TextBlock x:Name="LiveVideo" FontSize="15" FontWeight="SemiBold" Margin="0,5,0,3" TextTrimming="CharacterEllipsis"/>
+       <TextBlock x:Name="LiveFormat" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource Muted}"/>
+       <TextBlock x:Name="LiveRate" Text="— fps" Foreground="{DynamicResource Accent}" FontWeight="SemiBold" FontSize="18" Margin="0,6,0,0"/>
+       <CheckBox x:Name="Deinterlace" Content="Deinterlace preview" Foreground="{DynamicResource Ink}" Margin="0,8,0,0"
+         VerticalContentAlignment="Center" ToolTip="Use the field order in Settings to reduce combing on the display. Stop preview to change."/>
+       <Border Height="1" Background="{DynamicResource ButtonBrush}" Margin="0,9"/>
+       <TextBlock Text="AUDIO INPUT" Style="{StaticResource Label}"/>
+       <TextBlock x:Name="LiveAudio" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,5,0,12"/>
+       <DockPanel>
+        <TextBlock x:Name="LeftReading" Text="— dBFS" DockPanel.Dock="Right" FontSize="12"/>
+        <TextBlock Text="Left" FontSize="12" Foreground="{DynamicResource Muted}"/>
+       </DockPanel>
+       <local:LevelBar ToolTip="Marker shows the highest peak over the last 1.5 seconds" x:Name="LeftBar" Height="12" Margin="0,4,0,9"/>
+       <DockPanel>
+        <TextBlock x:Name="RightReading" Text="— dBFS" DockPanel.Dock="Right" FontSize="12"/>
+        <TextBlock Text="Right" FontSize="12" Foreground="{DynamicResource Muted}"/>
+       </DockPanel>
+       <local:LevelBar ToolTip="Marker shows the highest peak over the last 1.5 seconds" x:Name="RightBar" Height="12" Margin="0,4,0,4"/>
+       <TextBlock x:Name="AudioNote" Text="Waiting for audio" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+       <Border Background="{DynamicResource CanvasBrush}" CornerRadius="6" Padding="10,8" Margin="0,9,0,9">
+        <StackPanel>
+         <DockPanel Margin="0,0,0,5">
+          <Button x:Name="ResetLevels" Click="ResetLevelsClick" DockPanel.Dock="Right" Content="Reset" Padding="9,3" FontSize="12" IsEnabled="False"/>
+          <TextBlock Text="AUDIO STATISTICS" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+         </DockPanel>
+         <Grid TextBlock.FontSize="12">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="1.65*"/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+          <Grid.RowDefinitions><RowDefinition Height="18"/><RowDefinition Height="18"/><RowDefinition Height="18"/><RowDefinition Height="18"/><RowDefinition Height="18"/><RowDefinition Height="18"/></Grid.RowDefinitions>
+          <TextBlock Grid.Column="1" Text="Left" TextAlignment="Right" Foreground="{DynamicResource Muted}"/>
+          <TextBlock Grid.Column="2" Text="Right" TextAlignment="Right" Foreground="{DynamicResource Muted}"/>
+          <TextBlock x:Name="MeasurementTime" Foreground="{DynamicResource Muted}" ToolTip="Seconds of audio since preview start or Reset"/>
+          <TextBlock Grid.Row="5" Text="RMS dBFS" ToolTip="Average signal level since preview start or Reset, including silence"/>
+          <TextBlock Grid.Row="5" Grid.Column="1" x:Name="LRms" TextAlignment="Right"/>
+          <TextBlock Grid.Row="5" Grid.Column="2" x:Name="RRms" TextAlignment="Right"/>
+          <TextBlock Grid.Row="1" Text="Max dBFS" ToolTip="Highest sample since start or reset"/>
+          <TextBlock Grid.Row="2" Text="Full scale" ToolTip="Samples equal to +32767 or −32768"/>
+          <TextBlock Grid.Row="3" Text="Longest run" ToolTip="Consecutive samples at the same full-scale limit"/>
+          <TextBlock Grid.Row="4" Text="Runs of 3+" ToolTip="One event per run of at least three samples on the same limit"/>
+          <TextBlock Grid.Row="1" Grid.Column="1" x:Name="LMax" TextAlignment="Right"/>
+          <TextBlock Grid.Row="1" Grid.Column="2" x:Name="RMax" TextAlignment="Right"/>
+          <TextBlock Grid.Row="2" Grid.Column="1" x:Name="LFull" TextAlignment="Right"/>
+          <TextBlock Grid.Row="2" Grid.Column="2" x:Name="RFull" TextAlignment="Right"/>
+          <TextBlock Grid.Row="3" Grid.Column="1" x:Name="LLongest" TextAlignment="Right"/>
+          <TextBlock Grid.Row="3" Grid.Column="2" x:Name="RLongest" TextAlignment="Right"/>
+          <TextBlock Grid.Row="4" Grid.Column="1" x:Name="LRuns" TextAlignment="Right"/>
+          <TextBlock Grid.Row="4" Grid.Column="2" x:Name="RRuns" TextAlignment="Right"/>
+         </Grid>
+         <TextBlock x:Name="LevelSummary" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+       </Border>
+       <DockPanel Margin="0,0,0,8">
+        <TextBlock x:Name="VolumeLabel" DockPanel.Dock="Right" FontSize="12" Text="35%"/>
+        <TextBlock Text="MONITOR VOLUME" Style="{StaticResource Label}"/>
+       </DockPanel>
+       <Slider x:Name="Volume" Minimum="0" Maximum="100" Value="35" TickFrequency="1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" AutomationProperties.Name="Monitor volume"/>
+       <Button x:Name="Listen" Margin="0,8,0,0" IsEnabled="False" Click="ToggleAudio" Content="Unmute monitor" ToolTip="Use headphones when previewing a microphone."/>
+       <CheckBox x:Name="DiagnosticLogging" Content="Enable diagnostic logging" IsChecked="False" Foreground="{DynamicResource Ink}" Margin="0,10,0,0"
+                 Click="DiagnosticClick" ToolTip="Log extra preview and capture timing details to troubleshoot audio and video sync. Select Open logs to view them."/>
+       <Border Margin="0,12,0,0" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource ButtonBrush}" Padding="0,10,0,0"
+               IsEnabled="{Binding IsEnabled, ElementName=Warmup}">
+        <StackPanel>
+         <DockPanel LastChildFill="False">
+          <TextBox x:Name="DurationBox" DockPanel.Dock="Right" Text="02:00:00" Width="92" FontFamily="Consolas"
+                   Padding="6,4" TextAlignment="Center" IsEnabled="{Binding IsChecked, ElementName=TimedCapture}"
+                   Foreground="{DynamicResource Ink}" Background="{DynamicResource CanvasBrush}" CaretBrush="{DynamicResource Accent}"
+                   BorderBrush="{DynamicResource ButtonBrush}" AutomationProperties.Name="Capture duration hours minutes seconds"
+                   ToolTip="HH:MM:SS, excluding warmup. The 30 s test always runs separately."/>
+          <CheckBox x:Name="TimedCapture" VerticalAlignment="Center" Foreground="{DynamicResource Ink}"
+                    Content="Stop after" ToolTip="Automatically stop and save after this duration. Leave unchecked for unlimited recording."/>
+         </DockPanel>
+         <TextBlock Text="HH:MM:SS · Excludes warmup" Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource Muted}"/>
+        </StackPanel>
+       </Border>
+      </StackPanel>
+     </ScrollViewer>
+    </Border>
+   </Grid>
+   <Border Grid.Row="2" CornerRadius="10" Background="{DynamicResource Surface}" Padding="16,10" Margin="0,10,0,0">
+    <Grid SizeChanged="CaptureBarSize">
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <DockPanel x:Name="CaptureActions" Grid.Column="1" LastChildFill="False" HorizontalAlignment="Right" VerticalAlignment="Center">
+     <Button x:Name="RecordButton" DockPanel.Dock="Right" Click="RecordClick" Background="#B42640" Foreground="White"
+             ToolTipService.ShowOnDisabled="True" MinWidth="110" Margin="10,0,0,0" IsEnabled="False">
+      <StackPanel Orientation="Horizontal"><Ellipse Width="11" Height="11" Fill="White" Margin="0,0,9,0"/><TextBlock Text="Record"/></StackPanel>
+     </Button>
+     <Button x:Name="TestButton" DockPanel.Dock="Right" Content="30 s test" Click="RecordClick" ToolTipService.ShowOnDisabled="True" IsEnabled="False" Margin="10,0,0,0"/>
+     <Button x:Name="SaveButton" DockPanel.Dock="Right" Click="SaveClick" Visibility="Collapsed" Background="#B42640" Foreground="White" Padding="20,9" Margin="10,0,0,0">
+      <StackPanel Orientation="Horizontal"><Rectangle Width="11" Height="11" Fill="White" Margin="0,0,9,0"/><TextBlock Text="Stop &amp; save"/></StackPanel>
+     </Button>
+     <CheckBox x:Name="Warmup" DockPanel.Dock="Right" Content="3 s warmup" IsChecked="True"
+               Foreground="{DynamicResource Ink}" Margin="12,0,4,0" VerticalAlignment="Center"
+               ToolTip="Exclude the first three seconds from the final MKV. Wait for Recording before starting the tape."/>
+     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
+      <TextBox x:Name="CaptureName" AutomationProperties.Name="Capture filename" Width="258" VerticalContentAlignment="Center"
+               CaretBrush="{DynamicResource Accent}"
+               BorderBrush="{DynamicResource ButtonBrush}" Padding="7,5" IsEnabled="{Binding IsEnabled, ElementName=Warmup}"
+               ToolTip="Capture filename. Leave blank for an automatic name. The 30 s test uses its own name.">
+       <TextBox.Style>
+        <Style TargetType="TextBox">
+         <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+         <Setter Property="Background" Value="{DynamicResource CanvasBrush}"/>
+         <Style.Triggers>
+          <Trigger Property="IsEnabled" Value="False">
+           <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+           <Setter Property="Background" Value="{DynamicResource ButtonBrush}"/>
+          </Trigger>
+         </Style.Triggers>
+        </Style>
+       </TextBox.Style>
+      </TextBox>
+      <TextBlock x:Name="CaptureExtension" Text=".mkv" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="4,0,0,0"/>
+     </StackPanel>
+    </DockPanel>
+    <DockPanel x:Name="CaptureResult">
+     <Button x:Name="OutputButton" DockPanel.Dock="Right" Content="Open folder" Click="ViewRecording" Visibility="Collapsed" Margin="8,0,0,0"/>
+     <StackPanel VerticalAlignment="Center">
+      <TextBlock x:Name="RecordingTitle" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis"/>
+      <TextBlock x:Name="RecordingDetail" Margin="0,3,0,0" Foreground="{DynamicResource Muted}" FontSize="13" TextTrimming="CharacterEllipsis"/>
+     </StackPanel>
+    </DockPanel>
+    </Grid>
+   </Border>
+   <DockPanel Grid.Row="3" Margin="0,8,0,0">
+    <Button x:Name="DiagnosticsButton" Content="View error details" DockPanel.Dock="Right" Click="ShowPreviewDetails" Visibility="Collapsed" Padding="12,7" Margin="8,0,0,0"/>
+    <Button x:Name="FullButton" Content="Full screen   F11" IsEnabled="False" DockPanel.Dock="Right" Click="FullClick" Padding="12,7"/>
+    <TextBlock x:Name="PreviewInfo" Margin="0,0,12,0" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" FontSize="13"/>
+   </DockPanel>
+  </Grid>
+  <Grid x:Name="CapturePanel" Grid.Row="1" Grid.RowSpan="2" Margin="24,0" Visibility="Collapsed">
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <DockPanel Margin="0,2,0,14">
+    <Button x:Name="Rescan" DockPanel.Dock="Right" Click="RefreshDevices" ToolTip="Recheck tools and devices (F5)">Refresh devices</Button>
+    <Button x:Name="CancelProbe" DockPanel.Dock="Right" Click="StopCheck" Visibility="Collapsed" Margin="0,0,8,0">Cancel</Button>
+    <TextBlock Text="Capture setup" FontSize="23" FontWeight="SemiBold" VerticalAlignment="Center"/>
+   </DockPanel>
+   <ScrollViewer Template="{StaticResource PanelScroll}" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel>
+     <Border CornerRadius="10" Background="{DynamicResource Surface}" Padding="18,12" Margin="0,0,0,12">
+      <DockPanel>
+       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+        <Button x:Name="DefaultButton" Click="MakeDefault" Padding="12,8" ToolTip="Open this profile on startup">Set as default</Button>
+        <Button x:Name="RenameButton" Click="RenameProfile" Margin="8,0" Padding="12,8">Rename</Button>
+        <Button x:Name="DeleteButton" Click="DeleteProfile" Padding="12,8">Delete</Button>
+       </StackPanel>
+       <StackPanel>
+        <TextBlock Text="CAPTURE PROFILE" Style="{StaticResource Label}" Margin="0,0,0,4"/>
+        <ComboBox x:Name="ProfilePicker" SelectionChanged="ProfileChanged" AutomationProperties.Name="Open capture profile" Margin="0"/>
+        <TextBlock x:Name="NoProfiles" Text="No saved profiles. Choose your inputs and use Save as." TextWrapping="Wrap" Margin="0,4"/>
+       </StackPanel>
+      </DockPanel>
+     </Border>
+     <Border CornerRadius="10" Background="{DynamicResource Surface}" Padding="18,14" Margin="0,0,0,14">
+      <DockPanel>
+       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
+        <Button x:Name="AutoTools" Click="ResetTools" Margin="0,0,8,0" ToolTip="Use the application directory or PATH">Auto-detect</Button>
+        <Button x:Name="BinFolder" Click="PickTools" ToolTip="Select the folder containing ffmpeg.exe and ffprobe.exe">Choose bin folder</Button>
+       </StackPanel>
+       <StackPanel>
+        <TextBlock x:Name="ToolSource" Style="{StaticResource Label}" TextTrimming="CharacterEllipsis"/>
+        <Grid Margin="0,6,0,0">
+         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+         <TextBlock x:Name="Encoder" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Margin="0,0,8,0"/>
+         <TextBlock x:Name="Probe" Grid.Column="1" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+        </Grid>
+       </StackPanel>
+      </DockPanel>
+     </Border>
+     <Border CornerRadius="10" Background="{DynamicResource Surface}" Padding="18,12" Margin="0,0,0,14">
+      <DockPanel>
+       <Button Click="PickMpv" DockPanel.Dock="Right" Padding="12,8">Choose mpv.exe</Button>
+       <Button Click="DefaultPlayer" DockPanel.Dock="Right" Margin="10,0,8,0" Padding="12,8">Reset path</Button>
+       <StackPanel VerticalAlignment="Center">
+        <TextBlock Text="EMBEDDED PLAYBACK" Style="{StaticResource Label}"/>
+        <TextBlock x:Name="MpvPathLabel" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+       </StackPanel>
+      </DockPanel>
+     </Border>
+     <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <Border Background="{DynamicResource Surface}" CornerRadius="10" Padding="18,16">
+       <StackPanel>
+        <TextBlock Text="DirectShow inputs" FontWeight="SemiBold" FontSize="18" Margin="0,0,0,14"/>
+        <TextBlock x:Name="VideoLabel" Style="{StaticResource Label}" Text="VIDEO DEVICE"/>
+        <ComboBox x:Name="VideoInput" SelectionChanged="VideoChanged" AutomationProperties.Name="Video device"/>
+        <TextBlock x:Name="AudioLabel" Style="{StaticResource Label}" Text="AUDIO DEVICE"/>
+        <ComboBox x:Name="AudioInput" SelectionChanged="OptionChanged" AutomationProperties.Name="Audio device"/>
+        <TextBlock x:Name="ModeLabel" Style="{StaticResource Label}" Text="VIDEO MODE"/>
+        <ComboBox x:Name="Modes" SelectionChanged="OptionChanged" AutomationProperties.Name="Video mode"/>
+        <TextBlock x:Name="DeviceNote" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" FontSize="13"/>
+       </StackPanel>
+      </Border>
+      <Border Grid.Column="2" Background="{DynamicResource Surface}" CornerRadius="10" Padding="18,16">
+       <StackPanel>
+        <TextBlock Text="Archival lossless" FontWeight="SemiBold" FontSize="18" Margin="0,0,0,14"/>
+        <TextBlock Text="DISPLAY ASPECT RATIO" Style="{StaticResource Label}"/>
+        <ComboBox x:Name="Aspect" SelectionChanged="OptionChanged" AutomationProperties.Name="Display aspect ratio"/>
+        <TextBlock Text="FIELD ORDER TAG" Style="{StaticResource Label}"/>
+        <ComboBox x:Name="Fields" SelectionChanged="OptionChanged" AutomationProperties.Name="Field order tag"/>
+        <Border Background="{DynamicResource CanvasBrush}" CornerRadius="6" Padding="14,12">
+         <StackPanel>
+          <TextBlock Text="RECORDING FORMAT" Style="{StaticResource Label}"/>
+          <TextBlock Text="MKV  ·  FFV1 level 3" FontWeight="SemiBold" Margin="0,5"/>
+          <TextBlock Text="PCM 16-bit  ·  48 kHz  ·  Stereo" TextWrapping="Wrap"/>
+         </StackPanel>
+        </Border>
+        <TextBlock Margin="0,10,0,0" Text="Archive preserves interlacing. Monitor controls affect preview only." TextWrapping="Wrap" Foreground="{DynamicResource Muted}" FontSize="13"/>
+       </StackPanel>
+      </Border>
+     </Grid>
+    </StackPanel>
+   </ScrollViewer>
+   <Border Grid.Row="2" Background="{DynamicResource Surface}" CornerRadius="10" Margin="0,12,0,0" Padding="18,12">
+    <DockPanel>
+     <Button x:Name="SaveCopy" DockPanel.Dock="Right" Click="SaveAsProfile" Margin="8,0,0,0" Padding="16,9" IsEnabled="False" ToolTip="Save these settings as a new named profile">Save as…</Button>
+     <Button x:Name="CommitProfile" DockPanel.Dock="Right" Style="{StaticResource Primary}" Click="SaveProfile" Margin="12,0,0,0" IsEnabled="False" ToolTip="Update the selected profile">Save</Button>
+     <TextBlock x:Name="CaptureStatus" VerticalAlignment="Center" TextWrapping="Wrap"/>
+    </DockPanel>
+   </Border>
+  </Grid>
+  <DockPanel x:Name="BottomBar" Grid.Row="3" Margin="24,10">
+   <Button DockPanel.Dock="Right" Click="ShowLogs" FontSize="12" Background="Transparent" Padding="8,4">Open logs</Button>
+   <Button DockPanel.Dock="Right" Click="ShowAbout" FontSize="12" Background="Transparent" Padding="8,4" Margin="0,0,5,0">About VCS</Button>
+   <Grid HorizontalAlignment="Left">
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <TextBlock x:Name="FormatFooter" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Muted}"/>
+    <TextBlock x:Name="PreviewOnlyFooter" Grid.Column="1" Text="Preview only" VerticalAlignment="Center"
+      Visibility="Collapsed" Margin="12,0,0,0" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Caution}"
+      ToolTip="This video mode can be previewed. Recording requires supported uncompressed 4:2:2 video."/>
+   </Grid>
+  </DockPanel>
+ </Grid>
+</Window>

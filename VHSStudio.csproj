@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ApplicationIcon>Assets/VCS.ico</ApplicationIcon>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <Version>1.0.0</Version>
+    <FileVersion>1.0.0.0</FileVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Authors>Bryan Hochstrasser</Authors>
+    <Copyright>Copyright (c) 2026 Bryan Hochstrasser</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Product>VHS Capture Studio</Product>
+    <AssemblyName>VHS Capture Studio</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup><Compile Remove="Tests/**/*.cs" /></ItemGroup>
+  <ItemGroup><Resource Include="Assets/VCS.ico;Assets/VCS.png" /></ItemGroup>
+</Project>

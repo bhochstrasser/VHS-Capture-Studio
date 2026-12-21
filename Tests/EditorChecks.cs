@@ -1,0 +1,306 @@
+using Studio;
+using System.Diagnostics;
+
+internal static class EditorChecks
+{
+    internal static async Task Run(Action<bool,string> check)
+    {
+        var temp=Directory.CreateTempSubdirectory("vcs-edits-");
+        try
+        {
+            var root=temp.FullName;
+            var a=new Cut("Game 1",0.3,1.7);
+            var b=new Cut("Game 2",12.3,13.7);
+            string project=Path.Combine(root,"ranges.json");
+            Edits.Save(project,[a,b]);
+            check(Edits.Read(project).SequenceEqual(new[]{a,b}),"Two games survive edit list reload");
+            var frame=new FrameSize(720,480,4d/3);
+            var mask=new Restoration() with{Top=4,Bottom=6};
+            var crop=System.Text.Json.JsonSerializer.Deserialize<Restoration>("""{"Top":4,"Bottom":6}""")!;
+            var locked=mask with{Edge=EdgeMode.Maintain};
+            check(mask.Edge==EdgeMode.Mask && Edges.Resolve(mask,frame).Output==frame,"Fresh mask retains dimensions");
+            check(crop.Edge==EdgeMode.Crop && Edges.Resolve(crop,frame).Output.Height==470,"Legacy JSON uses crop");
+            check(Edges.Resolve(locked,frame)==new Edges(new(704,470,4d/3),8,4,704,470),"Exact 4:3 crop geometry");
+            check(Edges.Resolve(locked with{Left=30,Top=0,Bottom=0},frame).Output==new FrameSize(690,460,4d/3),"Side trim balances height");
+            check(System.Text.Json.JsonSerializer.Deserialize<Restoration>(System.Text.Json.JsonSerializer.Serialize(locked))==locked,"Mode persists");
+            check(crop.Mapping==AudioMapping.Original && crop.Audio()=="","Legacy projects retain original audio");
+            var left=new Restoration() with{Mapping=AudioMapping.Left};
+            var right=left with{Mapping=AudioMapping.Right};
+            var mapped=b with{Custom=right};
+            Edits.Save(project,[a,mapped]);
+            check(Edits.Read(project)[1].Effective(left)==right && a.Effective(left)==left,"Range mapping overrides recording mapping");
+            string savedMap=Path.Combine(root,"channel-presets.json");
+            Restoration.Save(savedMap,new(){{"left",left}});
+            check(Restoration.Read(savedMap)["left"]==left,"Channel preset round trip");
+            check((left with{Gain=2,Limiter=true}).Audio(true).StartsWith(left.Audio()+",volume=2dB,alimiter"),"Map before gain, limiter and peaks");
+            try{(left with{Mapping=(AudioMapping)99}).Validate();throw new Exception("Bad mapping accepted");}
+            catch(InvalidDataException){check(true,"Invalid channel mapping rejected");}
+            var split=Sequence.Split([a with{Custom=mask},b],0,1);
+            check(split[0].End==split[1].Start && split[1].Custom==mask && split[1].Name!=a.Name,"Split preserves custom settings");
+            check(Sequence.Move(split,2,0)[0]==b,"Reorder by list index");
+            var look=new Restoration(4,6,9,1.1,5,3,2,4,4,2,6,-3,true);
+            check(new Restoration().Video()=="" && new Restoration().Audio()=="","Neutral video and audio");
+            check(a.Effective(look)==look && (a with{Bypass=true}).Effective(look)==new Restoration(),"Inheritance and bypass");
+            var custom=b with {Custom=look};
+            Edits.Save(project,[custom,a with{Bypass=true}]);
+            check(Edits.Read(project).SequenceEqual(new[]{custom,a with{Bypass=true}}),"Custom and disabled ranges persist");
+            File.WriteAllText(project,"""[{"Name":"old","Start":0,"End":1}]""");
+            check(Edits.Read(project)[0].Effective(look)==look,"Legacy range inherits defaults");
+            var presetPath=Path.Combine(root,"presets.json");
+            Restoration.Save(presetPath,new(){{"Game",look}});
+            check(Restoration.Read(presetPath)["game"]==look,"Preset persistence");
+            try{(look with {Gain=35}).Validate();throw new Exception("Unsafe gain");}catch(InvalidDataException){check(true,"Out of range settings rejected");}
+            var filtered=RangeExport.Arguments("file",custom,OutputKind.Nvidia,true,"out");
+            check(filtered.Contains(look.Audio()) && filtered.Any(s=>s.EndsWith("fps=source_fps,"+look.Video())),"NVIDIA restoration after deinterlacing");
+            check(!RangeExport.Arguments("file",custom,OutputKind.Working,true,"out").Contains("-af"),"No restoration on lossless working copy");
+            check(!RangeExport.Arguments("file",custom,OutputKind.Software,false,"out",null,false).Contains("-af"),"Silent restored source");
+            foreach(var invalid in new[]{a with{Start=2},a with{End=15},a with{Name="../test"},a with{Name="game 1"}})
+            {
+                try {Edits.Validate([a,invalid],14);throw new Exception("Expected rejection");}
+                catch(InvalidDataException){check(true,"Reject invalid cut or name: "+invalid.Name);}
+            }
+            var c=new Clip("test","test",1,DateTime.Now);
+            var durations=new LengthCache();
+            durations.Store(c,2760.149);
+            check(LengthCache.Display(durations.Get(c))=="00:46:00" && LengthCache.Display(90000)=="25:00:00","Workspace length and long tapes");
+            check(durations.Get(c with {Bytes=2})==0 && durations.Get(c with{Modified=c.Modified.AddSeconds(1)})==0,"Changed files invalidate duration");
+            check(LengthCache.Display(0)=="—" && LengthCache.Display(29.98)=="00:00:30","Missing duration and rounded test");
+            check(!RangeExport.Arguments("in",a,OutputKind.Nvidia,false,"out").Contains("-vf"),"Progressive export skips deinterlacing");
+            var nv=RangeExport.Arguments("in",b,OutputKind.Nvidia,true,"out");
+            check(nv.Contains("av1_nvenc") && nv.Any(x=>x.Contains("send_field")),"NVENC field-rate export plan");
+            var hist=new EditorHistory();
+            EditState State(int n)=>new([a],0,a with{Start=n},true);
+            for(int i=0;i<12;i++)hist.Remember(State(i));
+            var cur=State(12);
+            for(int i=0;i<10;i++)cur=hist.Move(false,cur,_=>throw new Exception("Unexpected save"));
+            check(!hist.CanUndo && cur.Draft.Start==2,"Ten-step history cap");
+            for(int i=0;i<10;i++)cur=hist.Move(true,cur,_=>{});
+            check(!hist.CanRedo && cur.Draft.Start==12,"Redo ten mark changes");
+            cur=hist.Move(false,cur,_=>{});
+            hist.Remember(cur);
+            check(!hist.CanRedo,"New edit invalidates redo");
+            hist.Clear();
+            hist.Remember(new([a,b],1,b,false));
+            var removed=new EditState([a],-1,a,false);
+            try {hist.Move(false,removed,_=>throw new IOException());}catch(IOException){}
+            check(hist.CanUndo && !hist.CanRedo,"Failed save retains undo");
+            hist.Move(false,removed,list=>Edits.Save(project,list));
+            check(Edits.Read(project).SequenceEqual(new[]{a,b}),"Undo removal persists both ranges");
+            var small=new Clip("A","a",2,DateTime.Today);
+            var large=new Clip("B","b",10000,DateTime.Today.AddDays(-1));
+            small.SetDuration(10.1);large.SetDuration(10.2);
+            check(new ClipOrder("Length",true).Compare(small,large)>0 && new ClipOrder("Length",true).Compare(c,large)>0,"Sort exact lengths with unknown last");
+            check(new ClipOrder("Size",false).Compare(small,large)<0 && new ClipOrder("Modified",true).Compare(small,large)<0 && new ClipOrder("Name",true).Compare(small,large)>0,"Numeric size, date and name ordering");
+            check(nv.Contains("cfr") && nv.Any(x=>x.EndsWith("fps=source_fps")),"NVENC uses normalized field cadence");
+            var ff=Environment.GetEnvironmentVariable("VCS_TEST_FFMPEG")??"/usr/bin/ffmpeg";
+            if(!File.Exists(ff))return;
+            string probe=Path.Combine(Path.GetDirectoryName(ff)!,OperatingSystem.IsWindows()?"ffprobe.exe":"ffprobe");
+            var tools=new MediaTools(_=>{});
+            await FieldOrderChecks.Run(check,tools,ff,probe,root);
+            foreach(var (mapping,l,r) in new (AudioMapping,int,int)[]{
+                (AudioMapping.Original,10000,-2000),(AudioMapping.Left,10000,10000),
+                (AudioMapping.Right,-2000,-2000),(AudioMapping.Mix,4000,4000),(AudioMapping.Swap,-2000,10000)})
+            {
+                var filter=(left with{Mapping=mapping}).Audio(true);
+                var pcm=Path.Combine(root,mapping+".pcm");
+                await tools.Run(ff,["-v","error","-f","lavfi","-i","aevalsrc=10000/32768|-2000/32768:s=48000:d=0.1",
+                    "-af",filter,"-f","s16le",pcm],default);
+                var bytes=File.ReadAllBytes(pcm);
+                check(bytes.Length==19200 && Enumerable.Range(0,4800).All(i=>BitConverter.ToInt16(bytes,i*4)==l &&
+                    BitConverter.ToInt16(bytes,i*4+2)==r),"Exact stereo PCM routing "+mapping);
+            }
+            var path=Path.Combine(root,"Tape.mkv");
+            await tools.Run(ff,["-v","error","-f","lavfi","-i","testsrc2=size=180x120:rate=30000/1001:duration=14",
+                "-f","lavfi","-i","sine=frequency=440:sample_rate=48000:duration=14","-vf","setsar=8/9,setfield=tff",
+                "-af","aselect='not(between(t,2,12))'","-c:v","ffv1","-g","1","-pix_fmt","yuv422p","-c:a","pcm_s16le",path],default);
+            var fi=new FileInfo(path);
+            var clip=new Clip(fi.Name,path,fi.Length,fi.LastWriteTime);
+            var original=File.ReadAllBytes(path);
+            var info=PlaybackInfo.Parse(await tools.Run(probe,["-v","quiet","-show_streams","-show_format","-of","json",path],default));
+            var graph=RangeExport.Joined(path,[a,mapped],OutputKind.Nvidia,info,"out",left,new());
+            check(graph.Any(s=>s.Contains(left.Audio()) && s.Contains(right.Audio())),"Joined MP4 uses both channel overrides");
+            check(!RangeExport.Joined(path,[a,mapped],OutputKind.Working,info,"out",left,new()).Any(x=>x.Contains("pan=")) &&
+                !RangeExport.Arguments(path,mapped,OutputKind.Working,true,"out",left).Contains("-af"),"Single and joined MKVs bypass mapping");
+            var updates=new List<ExportProgress>();
+            var clock=new ExportClock("Testing",10,updates.Add);
+            foreach(var line in new[]{"frame=12","out_time_us=5000000","progress=continue","out_time_us=N/A","progress=end"})clock.Add(line);
+            check(updates.All(x=>x.Fraction==.5) && clock.Frames==12,"Media progress survives unavailable timestamps");
+            clock.Complete();
+            check(updates.Last().Fraction==1,"Progress finishes on success");
+            check(RangeExport.DeviceUnavailable("Unknown decoder 'av1_cuvid'") && !RangeExport.DeviceUnavailable("Invalid data found when processing input"),"Hardware startup failure distinguished from corrupt data");
+            check(RangeExport.DecodeArgs(path,true).Contains("av1_cuvid") && !RangeExport.DecodeArgs(path,false).Contains("cuda"),"Explicit hardware and software verification routes");
+            var exporter=new RangeExport(ff,probe,Console.WriteLine);
+            var joined=new Cut("Joined",0,2.8);
+            var destination=new Preferences{Root=root,OutputFolder=Path.Combine(root,"Shared output")}.ExportFolder();
+            var same=a with {Name="tApE"};
+            check(RangeExport.MatchesSource(path,RangeExport.Destination(root,same,OutputKind.Working)),"Protect same-name MKV ignoring case");
+            check(!RangeExport.MatchesSource(path,RangeExport.Destination(root,same,OutputKind.Nvidia)),"Allow same stem with MP4 extension");
+            check(!RangeExport.MatchesSource(Path.Combine(root,"Tape.mp4"),RangeExport.Destination(root,same,OutputKind.Working)),"Allow same stem with MKV extension");
+            var exact=a with {Name="Tape"};
+            check(RangeExport.MatchesSource(path,RangeExport.Destination(Path.Combine(root,"sub",".."),exact,OutputKind.Working)),
+                "Resolve relative segments before checking the source");
+            try
+            {
+                await exporter.One(clip,exact,root,OutputKind.Working,info,_=>{},default,consent:ReplaceConsent.Read(path));
+                throw new Exception("Allowed overwriting source");
+            }
+            catch(IOException ex) when(ex.Message.Contains("matches the source"))
+            {
+                check(original.SequenceEqual(File.ReadAllBytes(path)),"Protect original even with replacement consent");
+            }
+            await exporter.One(clip,exact,destination,OutputKind.Working,info,_=>{},default);
+            var copyPath=Path.Combine(destination,clip.Name);
+            check(File.Exists(copyPath) && original.SequenceEqual(File.ReadAllBytes(path)),
+                "Allow same-name lossless trim in another folder without changing original");
+            try
+            {
+                await exporter.One(clip,exact,destination,OutputKind.Working,info,_=>{},default);
+                throw new Exception("Overwrote existing export");
+            }
+            catch(IOException ex) when(ex.Message.Contains("Already exists"))
+            {
+                check(File.Exists(copyPath),"Existing same-name export requires separate replacement consent");
+            }
+            await exporter.One(clip,a,destination,OutputKind.Working,info,_=>{},default);
+            check(File.Exists(RangeExport.Destination(destination,a,OutputKind.Working)) &&
+                !File.Exists(RangeExport.Destination(root,a,OutputKind.Working)),"Lossless trim goes to shared output folder");
+            await exporter.One(clip,joined,destination,OutputKind.Working,info,_=>{},default,join:[b,a]);
+            check(File.Exists(RangeExport.Destination(destination,joined,OutputKind.Working)),"Joined MKV goes to shared output folder");
+            foreach(var cut in new[]{a,b})
+            {
+                var notice=await exporter.One(clip,cut,root,OutputKind.Working,info,_=>{},default);
+                check(notice=="","Clean independent timing for "+cut.Name);
+                string dest=RangeExport.Destination(root,cut,OutputKind.Working);
+                var output=PlaybackInfo.Parse(await tools.Run(probe,["-v","quiet","-show_streams","-show_format","-of","json",dest],default));
+                check(output.Format.Contains("4:3"),"Anamorphic display ratio "+cut.Name);
+                check(output.Interlaced==true && output.Video.Contains("yuv422p") && Math.Abs(output.Duration-1.4)<.06,"Preserve interlaced format and length "+cut.Name);
+                foreach(var stream in new[]{"0:v","0:a"})
+                {
+                    var before=await tools.Run(ff,["-v","error","-ss",cut.Start.ToString(),"-i",path,"-t","1.4","-map",stream,"-f","md5","-"],default);
+                    var after=await tools.Run(ff,["-v","error","-i",dest,"-map",stream,"-f","md5","-"],default);
+                    check(before.StartsWith("MD5=")&&before==after,"Decoded payload matches "+cut.Name+" "+stream);
+                }
+            }
+            var encoders=await tools.Run(ff,["-hide_banner","-encoders"],default);
+            foreach(var codec in Enum.GetValues<VideoCodec>())
+            {
+                var settings=new OutputSettings(codec,7,22,2000,160,ScanMode.Frame);
+                var profile=new OutputProfile(OutputKind.Nvidia,settings,true);
+                var presetFile=Path.Combine(root,"profiles.json");
+                OutputProfile.Write(presetFile,new(){["Tape"]=profile});
+                check(OutputProfile.Read(presetFile)["tape"]==profile,"Profile round trip "+codec);
+                var args=RangeExport.Arguments(path,a,OutputKind.Nvidia,true,"out",options:settings);
+                check(args.Contains(settings.Stem+"_nvenc") && args.Contains("p7") && args.Contains("2000k") && !args.Contains("-cq") && args.Contains("160k"),"NVENC target "+codec);
+                check(RangeExport.DecodeArgs(path,true,settings).Contains(settings.Stem+"_cuvid"),"NVDEC "+codec);
+                var quality=RangeExport.Joined(path,[b,a],OutputKind.Nvidia,info,"out",new(),new(),settings with{TargetKbps=0});
+                check(quality.Contains("-cq") && quality.Contains("22") && quality.Any(x=>x.Contains("fps=30000/1001")),"Joined CQ "+codec);
+                var cpu=codec switch {VideoCodec.Av1=>"libsvtav1",VideoCodec.H264=>"libx264",_=>"libx265"};
+                if(!encoders.Contains(cpu))continue;
+                foreach(bool combine in new[]{false,true})
+                {
+                    var options=settings with{Speed=codec==VideoCodec.Av1?9:3,TargetKbps=combine?500:0,Scan=combine?ScanMode.Frame:ScanMode.Field};
+                    var job=new RangeExport(ff,probe,Console.WriteLine){Settings=options,PreferNvdec=false};
+                    var sample=(combine?joined:a) with{Name=codec==VideoCodec.H264 && !combine?"Tape":codec.ToString()+combine,Custom=left};
+                    await job.One(clip,sample,destination,OutputKind.Software,info,_=>{},default,join:combine?[mapped,a with{Custom=left}]:null,finish:new(true,true));
+                    var output=Path.Combine(destination,sample.Name+".mp4");
+                    var meta=PlaybackInfo.Parse(await tools.Run(probe,["-v","quiet","-show_streams","-show_format","-of","json",output],default));
+                    check(meta.Audio.Contains("2 ch"),"Mapped stereo AAC "+sample.Name);
+                    check(meta.Video.Contains(settings.Stem,StringComparison.OrdinalIgnoreCase) && meta.Audio.Contains("AAC") && Math.Abs(meta.SourceRate-(combine?29.97:59.94))<.01 && Math.Abs(meta.Duration-(combine?2.8:1.4))<.1,"MP4 codec, audio, rate and length "+sample.Name);
+                }
+            }
+            try{new OutputSettings(TargetKbps:-1).Validate(OutputKind.Nvidia);throw new Exception("Negative bitrate accepted");}
+            catch(InvalidDataException){check(true,"Invalid target rejected");}
+            await exporter.One(clip,joined,root,OutputKind.Working,info,_=>{},default,join:[b,a]);
+            string joinedPath=Path.Combine(root,"Joined.mkv");
+            check(File.Exists(joinedPath),"Joined FFV1 in reverse order");
+            var consent=ReplaceConsent.Read(joinedPath);
+            await exporter.One(clip,joined,root,OutputKind.Working,info,_=>{},default,consent:consent,join:[a,b]);
+            check(File.Exists(joinedPath),"Verified replacement");
+            check(exporter.Decoder=="CPU" && exporter.VerifySeconds>0 && exporter.EncodeSeconds>0,"CPU FFV1 verification and performance totals");
+            var preserved=File.ReadAllBytes(joinedPath);
+            using(var stopVerify=new CancellationTokenSource())
+            {
+                try
+                {
+                    await exporter.One(clip,a with{Name="Joined"},root,OutputKind.Working,info,
+                        x=>{if(x.Stage.StartsWith("Verifying"))stopVerify.Cancel();},stopVerify.Token,consent:ReplaceConsent.Read(joinedPath));
+                    throw new Exception("Expected cancellation during decode");
+                }
+                catch(OperationCanceledException){check(preserved.SequenceEqual(File.ReadAllBytes(joinedPath)),"Cancel verification protects previous export");}
+            }
+            try
+            {
+                await exporter.One(clip,a with{Name="Joined"},root,OutputKind.Working,info,
+                    x=>{if(x.Stage.StartsWith("Verifying") && x.Fraction==0) File.WriteAllText(Directory.GetFiles(root,".vcs-*.partial").Single(),"invalid");},default,consent:ReplaceConsent.Read(joinedPath));
+                throw new Exception("Corrupt candidate published");
+            }
+            catch(IOException){check(preserved.SequenceEqual(File.ReadAllBytes(joinedPath)),"Corrupt replacement fails full verification");}
+
+            using(var abort=new CancellationTokenSource())
+            {
+                try
+                {
+                    await exporter.One(clip,a with{Name="Joined"},root,OutputKind.Working,info,_=>abort.Cancel(),abort.Token,consent:ReplaceConsent.Read(joinedPath));
+                    throw new Exception("Cancellation expected");
+                }
+                catch(OperationCanceledException){check(preserved.SequenceEqual(File.ReadAllBytes(joinedPath)),"Canceled replacement retains original");}
+            }
+            var stale=ReplaceConsent.Read(joinedPath);
+            File.AppendAllText(joinedPath,"changed");
+            try{await exporter.One(clip,a with{Name="Joined"},root,OutputKind.Working,info,_=>{},default,consent:stale);throw new Exception("Consent stale");}
+            catch(IOException){check(new FileInfo(joinedPath).Length>preserved.Length,"Changed export cannot be replaced");}
+            string gap=await exporter.One(clip,new("Gap",1,13),root,OutputKind.Working,info,_=>{},default);
+            check(gap.Contains("Review sync"),"Detect ten-second audio discontinuity inside range");
+            try{await exporter.One(clip,a,root,OutputKind.Working,info,_=>{},default);throw new Exception("Overwrite");}
+            catch(IOException){check(true,"Never overwrite existing game");}
+            using var cancel=new CancellationTokenSource();
+            try{await exporter.One(clip,new("Cancel",0,1),root,OutputKind.Working,info,_=>cancel.Cancel(),cancel.Token);throw new Exception("Cancellation");}
+            catch(OperationCanceledException){check(!Directory.GetFiles(root,"*.partial").Any()&&!File.Exists(Path.Combine(root,"Cancel.mkv")),"Cancel without publishing");}
+            if((await tools.Run(ff,["-hide_banner","-encoders"],default)).Contains("libsvtav1"))
+            {
+                string duplicate=Path.Combine(root,"duplicate.mkv");
+                await tools.Run(ff,["-v","error","-f","lavfi","-i","testsrc2=size=180x120:rate=30000/1001:duration=3",
+                    "-f","lavfi","-i","sine=sample_rate=48000:duration=3","-vf","setfield=tff,setpts='if(eq(mod(N,10),3),PTS-1,PTS)'",
+                    "-fps_mode","passthrough","-c:v","ffv1","-g","1","-c:a","pcm_s16le",duplicate],default);
+                var df=new FileInfo(duplicate);
+                var repeated=new Clip(df.Name,duplicate,df.Length,df.LastWriteTime);
+                await exporter.One(repeated,new("Trimmed",0,3),root,OutputKind.Working,info,_=>{},default);
+                async Task<string> VideoPts(string input) => await tools.Run(probe,["-v","error","-select_streams","v:0","-show_entries","packet=pts","-of","csv=p=0",input],default);
+                var pts=await VideoPts(duplicate);
+                check(pts.Trim().Split('\n').Distinct().Count()<90 && pts==await VideoPts(Path.Combine(root,"Trimmed.mkv")),
+                    "Repeated timestamps survive lossless MKV verification unchanged");
+                updates.Clear();
+                var warning=await exporter.One(repeated,new("Fixed",0,3),root,OutputKind.Software,info,updates.Add,default);
+                check(updates.Any(x=>x.Stage.Contains("NVDEC")) && updates.Last().Fraction==1,"AV1 tries NVDEC and completes verification");
+                check(updates.Any(x=>x.Stage=="Encoding" && x.Fraction==1) && updates.Any(x=>x.Stage.Contains("timing") && x.Fraction==null),"Encoding and timing stages");
+                var times=await tools.Run(probe,["-v","quiet","-select_streams","v:0","-show_entries","packet=dts","-of","csv=p=0",Path.Combine(root,"Fixed.mp4")],default);
+                var stamps=times.Split((char[])null!,StringSplitOptions.RemoveEmptyEntries).Select(long.Parse).ToArray();
+                check(stamps.Length==180 && stamps.Zip(stamps.Skip(1)).All(x=>x.First<x.Second),"Duplicate source timestamps produce 180 strictly increasing AV1 DTS");
+                check(warning=="","Normalized AV1 stays aligned with continuous audio");
+                foreach(var style in new[]{mask,locked,crop})
+                {
+                    var trial=a with{Name=style.Edge.ToString(),Custom=style};
+                    await exporter.One(clip,trial,root,OutputKind.Software,info,_=>{},default);
+                    var file=RangeExport.Destination(root,trial,OutputKind.Software);
+                    var actual=PlaybackInfo.Parse(await tools.Run(probe,["-v","quiet","-show_streams","-show_format","-of","json",file],default)).Frame;
+                    var expected=Edges.Resolve(style,info.Frame).Output;
+                    check(actual.Width==expected.Width && actual.Height==expected.Height && Math.Abs(actual.Aspect-expected.Aspect)<.001,"AV1 geometry "+style.Edge);
+                }
+                await exporter.One(clip,joined,root,OutputKind.Software,info,_=>{},default,join:[custom,a],finish:new(true,true,true,25));
+                check(File.Exists(Path.Combine(root,"Joined.mp4")),"Joined restored AV1 with mixed crops, fades and normalized audio");
+                var joinedInfo=PlaybackInfo.Parse(await tools.Run(probe,["-v","quiet","-show_streams","-show_format","-of","json",Path.Combine(root,"Joined.mp4")],default));
+                check(Math.Abs(joinedInfo.SourceRate-59.94)<.01 && Math.Abs(joinedInfo.Duration-2.8)<.1 && joinedInfo.Format.Contains("4:3"),"Joined NTSC preserves field rate, duration and aspect");
+                var restored=a with{Name="Restored"};
+                await exporter.One(clip,restored,root,OutputKind.Software,info,_=>{},default,look);
+                var props=PlaybackInfo.Parse(await tools.Run(probe,["-v","quiet","-show_streams","-show_format","-of","json",Path.Combine(root,"Restored.mp4")],default));
+                check(props.Video.Contains("172 × 112") && props.Audio.Contains("AAC") && props.Format.Contains("59.94"),"Restored crop, field rate and audio decode");
+                await exporter.One(clip,b,root,OutputKind.Software,info,_=>{},default);
+                var result=PlaybackInfo.Parse(await tools.Run(probe,["-v","quiet","-show_streams","-show_format","-of","json",Path.Combine(root,"Game 2.mp4")],default));
+                check(result.Format.Contains("4:3"),"Anamorphic display ratio in MP4");
+                check(result.Video.Contains("AV1") && result.Audio.Contains("AAC") && result.Format.Contains("59.94"),"Software AV1 field-rate export");
+            }
+            check(original.SequenceEqual(File.ReadAllBytes(path)),"Master remains byte identical");
+        }
+        finally {temp.Delete(true);}
+    }
+}

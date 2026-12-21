@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Capture/*.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="../Playback/*.cs" Link="Playback/%(Filename)%(Extension)" />
+    <Compile Include="../Preferences.cs" Link="Preferences.cs" />
+    <Compile Include="../Workspace.cs" Link="Workspace.cs" />
+  </ItemGroup>
+</Project>
