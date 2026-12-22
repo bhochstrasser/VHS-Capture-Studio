@@ -33,9 +33,46 @@ public partial class MainWindow
         Earlier.IsEnabled=ready && selectedRange>0;
         Later.IsEnabled=ready && selectedRange<cuts.Count-1;
         SplitButton.IsEnabled=ready && movieReady;
-        var items=Included();
         RefreshOutput();
-        JoinSummary.Text=$"{items.Length} checked  ·  {Transport.Clock(items.Sum(c=>c.End-c.Start))}";
+        UpdateFadeSummary();
+    }
+
+    private void SetupFades()
+    {
+        ScanScope.ItemsSource=new[]{"Entire recording","Current range (In to Out)"};
+        ScanScope.SelectedIndex=0;
+        foreach(var box in new[]{StartFadeTime,EndFadeTime,JoinStartFadeTime,JoinEndFadeTime,BetweenFadeTime})
+        {
+            box.ItemsSource=new[]{"1 s","2 s","3 s"};
+            box.SelectionChanged+=(_,_)=>UpdateFadeSummary();
+        }
+        foreach(var control in new System.Windows.Controls.Primitives.ToggleButton[]{StartFade,EndFade,JoinStartFade,JoinEndFade,BetweenFade,DipBlack,CrossFade})
+            control.Click+=(_,_)=>UpdateFadeSummary();
+    }
+
+    private void ResetFades()
+    {
+        StartFade.IsChecked=EndFade.IsChecked=JoinStartFade.IsChecked=JoinEndFade.IsChecked=BetweenFade.IsChecked=false;
+        DipBlack.IsChecked=true;
+        StartFadeTime.SelectedIndex=EndFadeTime.SelectedIndex=JoinStartFadeTime.SelectedIndex=JoinEndFadeTime.SelectedIndex=BetweenFadeTime.SelectedIndex=0;
+    }
+
+    private Finishing Fades(bool join)=>CurrentKind==OutputKind.Working?new():
+        join?new(JoinStartFade.IsChecked==true,JoinEndFade.IsChecked==true,
+            InSeconds:JoinStartFadeTime.SelectedIndex+1,OutSeconds:JoinEndFadeTime.SelectedIndex+1,
+            Between:BetweenFade.IsChecked==true?BetweenFadeTime.SelectedIndex+1:0,Cross:CrossFade.IsChecked==true):
+        new(StartFade.IsChecked==true,EndFade.IsChecked==true,InSeconds:StartFadeTime.SelectedIndex+1,OutSeconds:EndFadeTime.SelectedIndex+1);
+
+    private void UpdateFadeSummary()
+    {
+        var items=Included();
+        JoinFades.Visibility=FinishBox.Visibility;
+        BetweenPanel.IsEnabled=items.Length>=2;
+        var plan=Fades(true).Plan(items);
+        JoinHint.Text=plan.Adjusted && items.Length>=2?"Fades shortened to fit short ranges.":"";
+        var separate=Fades(false);
+        FadeHint.Text=cuts.Any(c=>separate.Plan([c]).Adjusted)?"Fades shorten to fit short ranges.":"";
+        JoinSummary.Text=$"{items.Length} checked  ·  {Transport.Clock(plan.Duration)}";
         JoinButton.IsEnabled=items.Length>=2 && !draftChanged;
     }
 
@@ -87,12 +124,12 @@ public partial class MainWindow
         e.Handled=true;
     }
 
-    private Finishing ReadFinish(OutputKind kind)
+    private Finishing ReadFinish(OutputKind kind,bool join)
     {
         if(kind==OutputKind.Working)return new();
         if(!int.TryParse(AudioOffset.Text,out int offset) || offset is <-5000 or >5000)
             throw new InvalidDataException("Enter a whole number from −5000 to 5000 ms for audio offset.");
-        return new(StartFade.IsChecked==true,EndFade.IsChecked==true,Normalize.IsChecked==true,offset);
+        return Fades(join) with {Normalize=Normalize.IsChecked==true,Offset=offset};
     }
 
     private MessageBoxResult AskBatch(string[] paths)

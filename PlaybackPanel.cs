@@ -82,7 +82,7 @@ public partial class MainWindow
 
     private void OpenExternal(object sender, RoutedEventArgs e)
     {
-        if ((movieClip ?? Videos.SelectedItem as Clip) is not Clip clip) return;
+        if ((sender == ExternalButton ? SelectedVideo : movieClip) is not Clip clip) return;
         if (movieReady) PauseMovie(true);
         Launch(clip.FullPath,false);
     }
@@ -196,6 +196,8 @@ public partial class MainWindow
         dragging = movieReady = false;
         pendingPreview = null;
         SeekBar.ReleaseMouseCapture();
+        wavePending=waveCanceled=wavePlaying=false;
+        originalAudioId=null;
         var old = movie;
         movie = null;
         old?.Dispose();
@@ -218,12 +220,14 @@ public partial class MainWindow
         ClosePlayer();
         MarkTab(LibraryTab);
         Videos.Focus();
-        if (Videos.SelectedItem != null) Videos.ScrollIntoView(Videos.SelectedItem);
+        if (SelectedVideo is Clip selected) Videos.ScrollIntoView(selected);
     }
 
     private void ReceiveMovie(JsonElement message)
     {
         string Get(string key) => message.TryGetProperty(key,out var v) ? v.ToString() : "";
+        if(Get("request_id")=="703"){AudioTracksReady(message);return;}
+        if(Get("request_id")=="702"){PreviewResponse(Get("error"));return;}
         if(Get("request_id")=="701")
         {
             if(peakTimer.IsEnabled)ReceivePeaks(message);
@@ -313,6 +317,7 @@ public partial class MainWindow
         if (!movieReady || length <= 0 || !SeekBar.CaptureMouse()) return;
         e.Handled = true;
         CancelPreviewRange();
+        ResetMarkPosition();
         dragging = true;
         resumeAfterDrag = !paused && !atEnd;
         PauseMovie(true);
@@ -363,7 +368,7 @@ public partial class MainWindow
     {
         if (!movieReady || dragging) return;
         CancelPreviewRange();
-        if (atEnd) { movie?.Send(Transport.Seek(0,true)); atEnd = false; PauseMovie(false); }
+        if (atEnd) { ResetMarkPosition(); movie?.Send(Transport.Seek(0,true)); atEnd = false; PauseMovie(false); }
         else PauseMovie(!paused);
     }
 
@@ -373,10 +378,11 @@ public partial class MainWindow
         if (exporting==null && movieReady && e.ClickCount == 2) ToggleScreen();
     }
     private void SkipClick(object sender, RoutedEventArgs e) => Jump(int.Parse((string)((Button)sender).Tag,CultureInfo.InvariantCulture));
-    private void Jump(int seconds) { CancelPreviewRange(); movie?.Send("seek",seconds,"relative+exact"); }
+    private void Jump(int seconds) { ResetMarkPosition(); CancelPreviewRange(); movie?.Send("seek",seconds,"relative+exact"); }
     private void StepClick(object sender, RoutedEventArgs e) => Step((string)((Button)sender).Tag == "1");
     private void Step(bool forward)
     {
+        ResetMarkPosition();
         CancelPreviewRange();
         PauseMovie(true);
         movie?.Send(forward ? "frame-step" : "frame-back-step");
@@ -445,7 +451,7 @@ public partial class MainWindow
             if(e.Key==Key.Escape){e.Handled=true;CancelRestore(sender,e);return;}
             if(e.OriginalSource is Slider or ComboBox && e.Key is Key.Left or Key.Right or Key.Home or Key.End)return;
         }
-        if(EditorPanel.IsVisible && e.OriginalSource is not TextBox && Keyboard.Modifiers==ModifierKeys.Control && e.Key is Key.Z or Key.Y)
+        if(VideoEditView.IsVisible && e.OriginalSource is not TextBox && Keyboard.Modifiers==ModifierKeys.Control && e.Key is Key.Z or Key.Y)
         {
             e.Handled=true;
             if(!e.IsRepeat) RestoreEdit(e.Key==Key.Y);
@@ -469,8 +475,8 @@ public partial class MainWindow
         int jump = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 10 : 1;
         switch (e.Key)
         {
-            case Key.I when EditorPanel.IsVisible: if(!e.IsRepeat) SetPoint(true); break;
-            case Key.O when EditorPanel.IsVisible: if(!e.IsRepeat) SetPoint(false); break;
+            case Key.I when VideoEditView.IsVisible: if(!e.IsRepeat) SetPoint(true); break;
+            case Key.O when VideoEditView.IsVisible: if(!e.IsRepeat) SetPoint(false); break;
             case Key.F11: if (!e.IsRepeat) ToggleScreen(); break;
             case Key.Space: if (!e.IsRepeat) TogglePlay(); break;
             case Key.D: if (!e.IsRepeat) ChangeDeint(sender,e); break;
@@ -479,7 +485,7 @@ public partial class MainWindow
             case Key.Right: Jump(jump); break;
             case Key.OemComma: Step(false); break;
             case Key.OemPeriod: Step(true); break;
-            case Key.Home: CancelPreviewRange(); movie?.Send(Transport.Seek(0,true)); break;
+            case Key.Home: ResetMarkPosition(); CancelPreviewRange(); movie?.Send(Transport.Seek(0,true)); break;
             default: return;
         }
         e.Handled = true;

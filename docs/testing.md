@@ -1,14 +1,21 @@
-[VHS Capture Studio v1.0.0](../README.md) · [Release notes](../CHANGELOG.md)
+[VHS Capture Studio v1.1.2](../README.md) · [Release notes](../CHANGELOG.md)
 
 # Build and test on Windows
 
 Use the .NET 11 SDK, the Visual Studio .NET desktop development workload, and Inno Setup 6.3 or later. Keep FFmpeg, FFprobe and mpv installed separately.
 
-1. Open `VHSStudio.sln` and rebuild **Release**. Check for **v1.0.0** in the header and **About VCS** in both themes.
+1. Open `VHSStudio.sln` and rebuild **Release**. Check for **v1.1.2** in the header and **About VCS** in both themes.
 2. Run a short capture test or open an existing FFV1 recording with known field order. Check the dimensions, audio and field order in **Recording info**.
 3. Export a short scene with fast movement using **Auto**. For 29.97 fps interlaced NTSC, expect 59.94 fps progressive output. Listen for sync and check for uneven motion, particularly around joins.
 4. Export a lossless trim to a separate folder. Confirm that the original stays intact and that existing settings and saved ranges survive reopening.
-5. Close VCS and run `Build-Installer.cmd`. Install `bin\Installer\VCS-1.0.0-win-x64-SelfContained-Setup.exe`. Check that the app launches, the [MIT license](../LICENSE) is beside the executable and the installed version can play a recording.
+5. Close VCS and run `Build-Installer.cmd`. Install `bin\Installer\VCS-1.1.2-win-x64-SelfContained-Setup.exe`. Check that the app launches, the [MIT license](../LICENSE) is beside the executable and the installed version can play a recording.
+
+## Workspace selection after Back
+
+1. In Custom Exports, double-click a video. Return with Back and switch to Captures. Play selected and Open externally should be disabled until you select a row.
+2. Single-click a different capture and press Play selected. Check the player title and full path. Repeat with Enter, double-click and Open externally.
+3. Repeat after visiting Edit on the first video, then again without opening Edit. Try a mapped output drive and two local folders. Include two files with the same name in different folders.
+4. Select a row while lengths are loading and sort by Length. Check that the same video stays selected. Refresh and confirm that neither button reopens a previous selection.
 
 ## Field order
 
@@ -31,3 +38,42 @@ When reporting a problem, include the Recording info screenshot, FFprobe version
 ## Optional automated checks
 
 Set `VCS_TEST_FFMPEG` to the full path to ffmpeg.exe with ffprobe.exe beside it, then run `dotnet run --project Tests/Checks.csproj -c Release`. The field-order checks generate temporary moving footage for both field orders and compare the Auto output with explicit correct and reversed parity. The single and joined MP4 checks use libx264 when available.
+
+## Clipping scan walkthrough
+
+1. Open a stereo FFV1 capture. Scan the recording in Restoration. Check playback, scrubbing and resizing during the scan. Check both themes.
+2. Compare the full-scale totals to the same untrimmed capture's statistics. Confirm that playback gain, channel mapping and peak limiting leave scan results unchanged.
+3. Mark a smaller interval around one event. Open This range with inherited settings and scan. Confirm marks stay aligned to the recording timeline. Check the selected interval in the summary.
+4. Clear the marks, cancel a long scan and close the editor during another scan. Reopen a different recording and check that no old marks return.
+
+## Mark navigation
+
+1. Scan an entire recording and compare the elapsed time with a stopwatch. Check a short range as well.
+2. While paused, choose Next mark. Verify the channel and timestamp. The playhead should land two seconds earlier, bounded by the start of the scan. Press Play and listen.
+3. Step through close marks in both directions. Check the count wraps. Scrub elsewhere and confirm the next search begins at the new position.
+4. Verify that clearing, rescanning, canceling or closing the editor removes stale navigation. A scan with no red marks should show no navigation controls.
+
+## Audio Tools and MP4 transitions
+
+- Scan a short noisy range. Toggle each color separately and together. Red should win at overlaps. Reopen the same range and scan again for **(cached)**. Force a fresh scan and compare the totals.
+- Open Audio restoration in both themes. Confirm filters start Off and reset when another recording opens. Load a whole WAV, preview the projector preset and compare with Off at the same point. Save a filtered WAV, measure loudness and check sync at both ends of a remux.
+- Apply filters to a source range. Check its WAV duration and preview. Switch to Replacement WAV and check that the original extraction is unfiltered. Confirm that a range remux keeps surrounding audio. Cancel a loudness measurement and verify the editor unlocks.
+- Switch tabs with an unsaved range. Confirm the name and In/Out points survive. Try an entire WAV and an excerpt. Preview the full WAV, change delay, return to original sound, and check that video editing restores the existing preview settings.
+- Mark the middle of three scenes. Extract the middle WAV and switch replacement between Entire video and Current range. Confirm that the measured offset resets to zero for the range and returns for the whole video. Try a short and a long WAV. Check that only the selected interval is padded or trimmed.
+- Preview both boundaries in mpv, then remux. Confirm that both outside scenes keep their audio. Repeat with Silence audio outside range and confirm both are quiet. Compare video duration and listen to stereo channels separately.
+- Save a 30-second test near speech, then near the end. Try canceling during output and verification. Confirm that neither input can be overwritten. Remux a short capture and a trimmed MP4. Compare sync at both ends.
+- Join three 10-second ranges with two-second transitions. Expect 30 seconds for fade to black and 26 seconds for crossfade. Check the start, two joins and end with sound, using both CPU and NVIDIA. Confirm separate-file settings remain independent.
+
+## Release checklist
+
+- Check the installer on a Windows x64 PC upgrading from the previous release. Confirm the workspace, profiles, edits and tool paths survive. Inspect the header and About dialog in both themes.
+- Verify the digest of the installer from the repository root before attaching it. The command below should return `True`.
+
+```powershell
+$setup = 'bin\Installer\VCS-1.1.2-win-x64-SelfContained-Setup.exe'
+$expected = (Get-Content -LiteralPath "$setup.sha256.txt" -Raw).Trim()
+$actual = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash
+$expected -eq "$actual  $(Split-Path -Leaf $setup)"
+```
+
+- Attach the setup program and its matching `.exe.sha256.txt` file to the same release. Keep private captures, logs and local settings out of the source tree.

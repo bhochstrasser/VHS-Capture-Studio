@@ -112,7 +112,32 @@
     </Setter.Value>
    </Setter>
   </Style>
+  <Style x:Key="FadeToggle" TargetType="CheckBox">
+   <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="VerticalAlignment" Value="Center"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="CheckBox">
+      <Border x:Name="FocusRing" BorderThickness="1" CornerRadius="3" Padding="1,4" Background="Transparent">
+       <StackPanel Orientation="Horizontal">
+        <Grid Width="13" Height="13" Margin="0,0,4,0">
+         <Ellipse Stroke="{DynamicResource Muted}"/>
+         <Ellipse x:Name="Dot" Margin="3" Fill="{DynamicResource Accent}" Visibility="Hidden"/>
+        </Grid>
+        <ContentPresenter/>
+       </StackPanel>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsChecked" Value="True"><Setter TargetName="Dot" Property="Visibility" Value="Visible"/></Trigger>
+       <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".55"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
   <Style TargetType="ComboBox">
+   <Setter Property="Padding" Value="12,10"/>
    <Setter Property="Margin" Value="0,6,0,14"/>
    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
    <Setter Property="MaxDropDownHeight" Value="270"/>
@@ -128,7 +153,7 @@
          </ControlTemplate>
         </ToggleButton.Template>
        </ToggleButton>
-       <Border x:Name="Outline" BorderThickness="1" CornerRadius="6" Padding="12,10" IsHitTestVisible="False">
+       <Border x:Name="Outline" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}" IsHitTestVisible="False">
         <DockPanel>
          <Path DockPanel.Dock="Right" Data="M 0,0 L 5,5 10,0" StrokeThickness="1.6" Stroke="{DynamicResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0"/>
          <TextBlock x:Name="Selection" Text="{Binding SelectedItem, RelativeSource={RelativeSource TemplatedParent}}" TextTrimming="CharacterEllipsis"/>
@@ -224,7 +249,7 @@
       <Button Grid.Column="3" HorizontalAlignment="Right" Tag="Length" Click="ChangeSort" Padding="1,3" Background="Transparent" Foreground="{DynamicResource Muted}" FontSize="12" ToolTip="Sort by length">LENGTH</Button>
      </Grid>
      <Grid Grid.Row="2">
-      <ListBox x:Name="Videos" AutomationProperties.Name="Video files" MouseDoubleClick="DoubleClickClip" KeyDown="ClipKey" SelectionChanged="SelectClip">
+      <ListBox x:Name="Videos" SelectionMode="Single" IsSynchronizedWithCurrentItem="False" AutomationProperties.Name="Video files" MouseDoubleClick="DoubleClickClip" KeyDown="ClipKey" SelectionChanged="SelectClip">
        <ListBox.ItemTemplate>
         <DataTemplate>
          <Grid ToolTip="{Binding FullPath}">
@@ -300,6 +325,26 @@
           </StackPanel>
          </Expander>
         </StackPanel>
+        <TextBlock Text="CLIPPING  ·  ORIGINAL AUDIO" Style="{StaticResource Label}" Margin="0,6,0,3"/>
+        <ComboBox x:Name="ScanScope" AutomationProperties.Name="Clipping scan interval"/>
+        <CheckBox x:Name="FreshScan" Content="Ignore cache and rescan" Foreground="{DynamicResource Ink}" ToolTip="Use saved results for this exact file and interval unless checked."/>
+        <WrapPanel Margin="0,4">
+         <Button x:Name="ScanButton" Click="ScanAudio" Content="Scan for clipping" Padding="8,5"
+          ToolTip="Checks decoded 16-bit audio before restoration. Three consecutive samples at the same limit suggest possible clipping."/>
+         <Button x:Name="ScanClear" Click="ClearScan" Content="Clear marks" Visibility="Collapsed" Margin="5,0,0,0" Padding="7,5"/>
+        </WrapPanel>
+        <TextBlock x:Name="ScanReport" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Ink}"/>
+        <WrapPanel x:Name="MarkOptions" Visibility="Collapsed" Margin="0,6,0,3">
+         <CheckBox x:Name="ShowRed" IsChecked="True" Content="Red · 3+" Foreground="{DynamicResource Ink}" Click="ToggleMarks" Margin="0,0,12,0"/>
+         <CheckBox x:Name="ShowYellow" Content="Yellow · 1–2 samples" Foreground="{DynamicResource Ink}" Click="ToggleMarks"/>
+        </WrapPanel>
+        <StackPanel x:Name="MarkPanel" Visibility="Collapsed" Margin="0,5,0,2">
+         <UniformGrid Columns="2" ToolTip="Seek two seconds before the mark. Navigation wraps at either end.">
+          <Button x:Name="PreviousMark" Click="NavigateMark" Padding="4,5" Margin="0,0,3,0" Content="‹ Previous mark"/>
+          <Button x:Name="NextMark" Click="NavigateMark" Padding="4,5" Margin="3,0,0,0" Content="Next mark ›"/>
+         </UniformGrid>
+         <TextBlock x:Name="MarkInfo" Foreground="{DynamicResource Accent}" TextWrapping="Wrap" Margin="0,4,0,0" FontSize="12"/>
+        </StackPanel>
         <TextBlock Text="PLAYBACK PEAKS  ·  dBFS" Style="{StaticResource Label}" Margin="0,6,0,3"/>
         <DockPanel><TextBlock x:Name="PeakLeft" DockPanel.Dock="Right" Width="75" TextAlignment="Right" FontSize="12"/><local:LevelBar x:Name="PeakL" Height="10" VerticalAlignment="Center" ToolTip="Highest sampled peak in the last 1.5 seconds" AutomationProperties.Name="L restoration peak in dBFS"/></DockPanel>
         <DockPanel><TextBlock x:Name="PeakRight" DockPanel.Dock="Right" Width="75" TextAlignment="Right" FontSize="12"/><local:LevelBar x:Name="PeakR" Height="10" VerticalAlignment="Center" ToolTip="Highest sampled peak in the last 1.5 seconds" AutomationProperties.Name="R restoration peak in dBFS"/></DockPanel>
@@ -320,6 +365,10 @@
     </Border>
     <Border x:Name="EditorPanel" DockPanel.Dock="Right" Background="{DynamicResource Surface}" Margin="12,0,0,0" Width="326" CornerRadius="9" Visibility="Collapsed">
      <DockPanel>
+      <UniformGrid x:Name="EditorTabs" Columns="2" DockPanel.Dock="Top" Margin="12,10,12,0">
+       <Button x:Name="VideoTab" Style="{StaticResource Primary}" Padding="5,7" Margin="0,0,3,0" Content="Video Editing" Click="SwitchEditorTab"/>
+       <Button x:Name="SoundTab" Padding="5,7" Margin="3,0,0,0" Content="Audio Tools" Click="SwitchEditorTab"/>
+      </UniformGrid>
       <StackPanel x:Name="ExportFooter" DockPanel.Dock="Bottom" Visibility="Collapsed" Margin="12,5,12,12">
        <Button x:Name="CancelExport" Click="StopExport" Padding="8,7">Cancel export</Button>
        <ProgressBar x:Name="ExportBar" Height="6" Margin="0,9,0,7" Foreground="{DynamicResource Accent}" Background="{DynamicResource ButtonBrush}" BorderThickness="0" Minimum="0" Maximum="1" AutomationProperties.Name="Current export stage"/>
@@ -331,7 +380,60 @@
        <TextBlock x:Name="ExportSpeed" Foreground="{DynamicResource Muted}" FontSize="12"/>
        <TextBlock x:Name="ExportElapsed" Foreground="{DynamicResource Muted}" FontSize="12" Margin="0,2,0,0"/>
       </StackPanel>
-     <ScrollViewer Template="{StaticResource PanelScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12">
+     <Grid>
+      <ScrollViewer x:Name="AudioToolView" Visibility="Collapsed" Template="{StaticResource PanelScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12">
+       <StackPanel>
+        <StackPanel x:Name="AudioActions">
+         <TextBlock Text="SOURCE AUDIO" Style="{StaticResource Label}"/>
+         <TextBlock x:Name="SourceTrack" Margin="0,5,0,10" TextWrapping="Wrap"/>
+         <Expander x:Name="CleanupBox" Header="Audio restoration" Foreground="{DynamicResource Ink}" Margin="0,0,0,8">
+          <StackPanel Margin="0,5">
+           <TextBlock Text="APPLY TO" Style="{StaticResource Label}"/>
+           <ComboBox x:Name="CleanTarget" AutomationProperties.Name="Apply audio restoration to" Margin="0,4,0,6"/>
+           <TextBlock Text="RESTORATION PRESET" Style="{StaticResource Label}"/>
+           <ComboBox x:Name="CleanPreset" AutomationProperties.Name="Restoration preset" Margin="0,4"/>
+           <DockPanel Margin="0,2"><TextBlock Text="High-pass (Hz)" Width="136" VerticalAlignment="Center"/><ComboBox x:Name="CleanHigh" AutomationProperties.Name="High-pass (Hz)" Padding="4,3" Margin="0"/></DockPanel>
+           <DockPanel Margin="0,2"><TextBlock Text="Low-pass (Hz)" Width="136" VerticalAlignment="Center"/><ComboBox x:Name="CleanLow" AutomationProperties.Name="Low-pass (Hz)" Padding="4,3" Margin="0"/></DockPanel>
+           <DockPanel Margin="0,2"><TextBlock Text="Hum (Hz)" Width="136" VerticalAlignment="Center"/><ComboBox x:Name="CleanHum" AutomationProperties.Name="Hum (Hz)" Padding="4,3" Margin="0"/></DockPanel>
+           <DockPanel Margin="0,2"><TextBlock Text="Hiss reduction (dB)" Width="136" VerticalAlignment="Center"/><ComboBox x:Name="CleanNoise" AutomationProperties.Name="Hiss reduction (dB)" Padding="4,3" Margin="0"/></DockPanel>
+           <CheckBox x:Name="CleanThump" Content="Projector cut · 216.8 Hz, −10 dB" Margin="0,3" Foreground="{DynamicResource Ink}"/>
+           <CheckBox x:Name="CleanSpeech" Content="Speech presence · +3 dB" Margin="0,3" Foreground="{DynamicResource Ink}"/>
+           <CheckBox x:Name="CleanCompress" Content="Gentle compression · 2 to 1" Margin="0,3" Foreground="{DynamicResource Ink}"/>
+           <CheckBox x:Name="CleanClicks" Content="De-click · slower" Margin="0,3" Foreground="{DynamicResource Ink}"/>
+           <Button x:Name="ListenSource" Content="Preview source in mpv (30 s)" Padding="4,6" Margin="0,5,0,2" Click="WriteAudio"/>
+           <Button x:Name="SaveClean" Content="Save filtered WAV…" Padding="4,6" Margin="0,2" Click="WriteAudio"/>
+           <Button x:Name="MeasureClean" Content="Measure loudness" Padding="4,6" Margin="0,2" Click="WriteAudio"/>
+           <TextBlock x:Name="CleanReading" Foreground="{DynamicResource Accent}" TextWrapping="Wrap" FontSize="12"/>
+          </StackPanel>
+         </Expander>
+         <TextBlock x:Name="CleanSummary" TextWrapping="Wrap" Foreground="{DynamicResource Accent}" FontSize="12" Margin="0,0,0,6"/>
+         <TextBlock Text="EXTRACT WAV" Style="{StaticResource Label}"/>
+         <ComboBox x:Name="WavScope" Margin="0,6" AutomationProperties.Name="WAV extraction interval"/>
+         <TextBlock x:Name="WavTiming" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+         <Button x:Name="ExtractWave" Content="Extract WAV…" Click="WriteAudio" Padding="6,7" Margin="0,6,0,15"/>
+         <TextBlock Text="REPLACE AUDIO" Style="{StaticResource Label}"/>
+         <ComboBox x:Name="ReplaceScope" Margin="0,6" AutomationProperties.Name="Audio replacement interval"/>
+         <TextBlock x:Name="ReplaceTiming" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+         <CheckBox x:Name="MuteOutside" Foreground="{DynamicResource Ink}" Content="Silence audio outside range" Visibility="Collapsed" Margin="0,6,0,2"/>
+         <Button x:Name="BrowseWave" Content="Choose cleaned WAV…" Click="ChooseWave" Margin="0,6" Padding="6,7"/>
+         <TextBlock x:Name="ReplacementTrack" TextWrapping="Wrap" Margin="0,0,0,6"/>
+         <DockPanel Margin="0,3,0,4">
+          <TextBlock Text="Audio offset (ms)" VerticalAlignment="Center"/>
+          <Button DockPanel.Dock="Right" Click="OriginalOffset" Content="Reset" Padding="6,4" Margin="5,0,0,0" ToolTip="Restore the source offset for the whole video or zero for a range"/>
+          <TextBox x:Name="WaveOffset" Margin="8,0,0,0" Text="0" Padding="5" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource Ink}" CaretBrush="{DynamicResource Accent}" AutomationProperties.Name="Replacement offset in milliseconds"/>
+         </DockPanel>
+         <TextBlock Text="Positive delays sound. Negative advances it." TextWrapping="Wrap" Foreground="{DynamicResource Muted}" FontSize="12"/>
+         <TextBlock x:Name="WaveDifference" Margin="0,5" TextWrapping="Wrap" Foreground="{DynamicResource Caution}"/>
+         <Button x:Name="AuditionWave" Content="Preview replacement audio" Padding="5,7" Click="Audition" Margin="0,3"/>
+         <Button x:Name="TestWave" Content="Save 30 s sync test…" Padding="5,7" Click="WriteAudio" Margin="0,3" ToolTip="Save up to 30 seconds from the playhead as FFV1 and PCM."/>
+         <TextBlock Margin="0,8" x:Name="RemuxHint" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Muted}"/>
+         <Button x:Name="RemuxWave" Content="Remux to new MKV…" Style="{StaticResource Primary}" Padding="5,8" Click="WriteAudio"/>
+        </StackPanel>
+        <TextBlock x:Name="ToolMessage" TextWrapping="Wrap" Margin="0,9,0,5" Foreground="{DynamicResource Accent}"/>
+        <Button x:Name="OpenAudioFolder" Visibility="Collapsed" Content="Open output folder" Click="OpenSoundFolder" Padding="5,6"/>
+       </StackPanel>
+      </ScrollViewer>
+     <ScrollViewer x:Name="VideoEditView" Template="{StaticResource PanelScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12">
       <StackPanel>
        <StackPanel x:Name="CutControls">
         <DockPanel Margin="0,0,0,7">
@@ -445,15 +547,22 @@
         <CheckBox x:Name="PreferGpu" Content="Use NVDEC for MP4 verification" IsChecked="True" Foreground="{DynamicResource Ink}" Margin="0,1,0,9" ToolTip="Clear to verify on CPU. FFV1 always uses CPU."/>
         <Expander x:Name="FinishBox" Header="MP4 finishing  ·  export only" Foreground="{DynamicResource Ink}" Margin="0,0,0,8">
          <StackPanel>
-          <WrapPanel Margin="0,6">
-           <CheckBox x:Name="StartFade" Foreground="{DynamicResource Ink}" Content="Fade in" Margin="0,0,12,0"/>
-           <CheckBox x:Name="EndFade" Foreground="{DynamicResource Ink}" Content="Fade out"/>
-          </WrapPanel>
           <CheckBox x:Name="Normalize" Foreground="{DynamicResource Ink}" Content="Normalize audio to −16 LUFS"/>
           <DockPanel Margin="0,6">
            <TextBlock VerticalAlignment="Center" Text="Audio offset (ms)  " />
            <TextBox x:Name="AudioOffset" Text="0" Padding="4" ToolTip="Positive delays audio, negative advances it (±5000 ms)" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource Ink}" CaretBrush="{DynamicResource Accent}"/>
           </DockPanel>
+          <WrapPanel TextElement.FontSize="12">
+           <StackPanel Orientation="Horizontal" Margin="0,2,5,3">
+            <CheckBox x:Name="StartFade" Style="{StaticResource FadeToggle}" Content="Fade in" AutomationProperties.Name="Separate export Fade in"/>
+            <ComboBox x:Name="StartFadeTime" Width="62" Margin="2,0,0,0" Padding="6,5" IsEnabled="{Binding IsChecked, ElementName=StartFade}" AutomationProperties.Name="Separate export Fade in duration"/>
+           </StackPanel>
+           <StackPanel Orientation="Horizontal" Margin="0,2,5,3">
+            <CheckBox x:Name="EndFade" Style="{StaticResource FadeToggle}" Content="Fade out" AutomationProperties.Name="Separate export Fade out"/>
+            <ComboBox x:Name="EndFadeTime" Width="62" Margin="2,0,0,0" Padding="6,5" IsEnabled="{Binding IsChecked, ElementName=EndFade}" AutomationProperties.Name="Separate export Fade out duration"/>
+           </StackPanel>
+          </WrapPanel>
+          <TextBlock x:Name="FadeHint" FontSize="12" Foreground="{DynamicResource Caution}" TextWrapping="Wrap"/>
          </StackPanel>
         </Expander>
         <UniformGrid Columns="2">
@@ -463,6 +572,29 @@
         <Expander Header="Join checked ranges" Margin="0,10,0,0" Foreground="{DynamicResource Ink}">
          <StackPanel>
           <TextBlock x:Name="JoinSummary" FontSize="13" Margin="0,6" Foreground="{DynamicResource Accent}"/>
+          <StackPanel x:Name="JoinFades">
+          <WrapPanel TextElement.FontSize="12">
+           <StackPanel Orientation="Horizontal" Margin="0,2,5,3">
+            <CheckBox x:Name="JoinStartFade" Style="{StaticResource FadeToggle}" Content="Fade in" AutomationProperties.Name="Join Fade in"/>
+            <ComboBox x:Name="JoinStartFadeTime" Width="62" Margin="2,0,0,0" Padding="6,5" IsEnabled="{Binding IsChecked, ElementName=JoinStartFade}" AutomationProperties.Name="Join Fade in duration"/>
+           </StackPanel>
+           <StackPanel Orientation="Horizontal" Margin="0,2,5,3">
+            <CheckBox x:Name="JoinEndFade" Style="{StaticResource FadeToggle}" Content="Fade out" AutomationProperties.Name="Join Fade out"/>
+            <ComboBox x:Name="JoinEndFadeTime" Width="62" Margin="2,0,0,0" Padding="6,5" IsEnabled="{Binding IsChecked, ElementName=JoinEndFade}" AutomationProperties.Name="Join Fade out duration"/>
+           </StackPanel>
+          </WrapPanel>
+           <StackPanel x:Name="BetweenPanel" TextElement.FontSize="12">
+           <StackPanel Orientation="Horizontal" Margin="0,2,5,3">
+            <CheckBox x:Name="BetweenFade" Style="{StaticResource FadeToggle}" Content="Fade between ranges" AutomationProperties.Name="Join Fade between ranges"/>
+            <ComboBox x:Name="BetweenFadeTime" Width="62" Margin="2,0,0,0" Padding="6,5" IsEnabled="{Binding IsChecked, ElementName=BetweenFade}" AutomationProperties.Name="Join Fade between ranges duration"/>
+           </StackPanel>
+            <WrapPanel Margin="12,2,0,8" IsEnabled="{Binding IsChecked, ElementName=BetweenFade}">
+             <RadioButton x:Name="DipBlack" Content="Fade to black" Foreground="{DynamicResource Ink}" Margin="0,0,12,0" IsChecked="True"/>
+             <RadioButton x:Name="CrossFade" Content="Cross fade" Foreground="{DynamicResource Ink}"/>
+            </WrapPanel>
+           </StackPanel>
+           <TextBlock x:Name="JoinHint" FontSize="12" Foreground="{DynamicResource Caution}" TextWrapping="Wrap"/>
+          </StackPanel>
           <DockPanel>
            <Button DockPanel.Dock="Right" Click="ExportRanges" x:Name="JoinButton" Content="Join" Padding="10,5" Margin="5,0,0,0" Style="{StaticResource Primary}"/>
            <TextBox x:Name="JoinName" Padding="6" MaxLength="150" ToolTip="Joined output name without extension" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource Ink}" CaretBrush="{DynamicResource Accent}"/>
@@ -475,6 +607,7 @@
        <Button x:Name="ShowExports" Click="OpenExports" Margin="0,6,0,0" Padding="10,6" Visibility="Collapsed">Open Exports folder</Button>
       </StackPanel>
      </ScrollViewer>
+     </Grid>
      </DockPanel>
     </Border>
     <Border x:Name="InfoPanel" Width="255" DockPanel.Dock="Right" Margin="12,0,0,0" Background="{DynamicResource Surface}" CornerRadius="9" Visibility="Collapsed">
@@ -505,6 +638,7 @@
        <Border Height="5" Background="{DynamicResource ButtonBrush}" CornerRadius="3"/>
        <Border x:Name="ProgressFill" Height="5" Width="0" Background="{DynamicResource Accent}" HorizontalAlignment="Left" CornerRadius="3"/>
        <Border x:Name="SelectionBand" Height="13" Width="0" CornerRadius="2" HorizontalAlignment="Left" Background="{DynamicResource Caution}" Opacity=".65" Visibility="Collapsed"/>
+       <local:ClipMarks x:Name="ClipTicks" IsHitTestVisible="False" ClipToBounds="True"/>
        <Ellipse x:Name="PlayHead" Width="13" Height="13" Fill="{DynamicResource Accent}" HorizontalAlignment="Left">
         <Ellipse.RenderTransform><TranslateTransform x:Name="HeadOffset" X="-6.5"/></Ellipse.RenderTransform>
        </Ellipse>

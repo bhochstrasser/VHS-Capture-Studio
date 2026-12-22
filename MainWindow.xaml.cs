@@ -256,6 +256,7 @@ public partial class MainWindow : Window
             RootLabel.Text = prefs.Root ?? "Choose the parent folder that contains your test videos.";
             RootLabel.ToolTip = prefs.Root;
             Heading.Text = Folder;
+            Videos.UnselectAll();
             Videos.ItemsSource = null;
             Play.IsEnabled = ExternalButton.IsEnabled = Browse.IsEnabled = false;
             Summary.Text = "";
@@ -353,16 +354,22 @@ public partial class MainWindow : Window
 
     private void ShowLogs(object sender, RoutedEventArgs e) => Launch(App.Logs, true);
     private void OpenFolder(object sender, RoutedEventArgs e) => Launch(CurrentPath, true);
-    private void SelectClip(object sender, SelectionChangedEventArgs e) => Play.IsEnabled = ExternalButton.IsEnabled = Videos.SelectedItem is Clip;
+    private Clip? SelectedVideo => Workspace.SelectedRow(Videos.Items,Videos.SelectedIndex,Videos.SelectedItem);
+    private void SelectClip(object sender, SelectionChangedEventArgs e) =>
+        Play.IsEnabled = ExternalButton.IsEnabled = SelectedVideo != null;
     private void OpenClip(object sender, RoutedEventArgs e)
     {
-        if (Videos.SelectedItem is Clip clip) StartPlayer(clip);
+        if (SelectedVideo is Clip clip) StartPlayer(clip);
     }
     private void DoubleClickClip(object sender, MouseButtonEventArgs e)
     {
         if (e.OriginalSource is DependencyObject source &&
-            ItemsControl.ContainerFromElement(Videos, source) is ListBoxItem { DataContext: Clip clip })
-            StartPlayer(clip);
+            ItemsControl.ContainerFromElement(Videos, source) is ListBoxItem row &&
+            Videos.ItemContainerGenerator.ItemFromContainer(row) is Clip clip)
+        {
+            Videos.SelectedItem = clip;
+            if (ReferenceEquals(SelectedVideo,clip)) StartPlayer(clip);
+        }
     }
     private void ClipKey(object sender, KeyEventArgs e)
     {

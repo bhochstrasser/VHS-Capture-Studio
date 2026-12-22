@@ -63,7 +63,7 @@ internal sealed partial class RangeExport(string ffmpeg,string probe,Action<stri
         else (options??new(Speed:kind==OutputKind.Software?7:6)).Encode(args,kind);
     }
 
-    private async Task Execute(string exe,IEnumerable<string> args,Action<string> line,CancellationToken token,bool strict=false)
+    private async Task Execute(string exe,IEnumerable<string> args,Action<string> line,CancellationToken token,bool strict=false,Action<string>? diagnostic=null)
     {
         token.ThrowIfCancellationRequested();
         var start=new ProcessStartInfo(exe){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
@@ -79,7 +79,8 @@ internal sealed partial class RangeExport(string ffmpeg,string probe,Action<stri
             await process.WaitForExitAsync(token);
             token.ThrowIfCancellationRequested();
             string error=(await errors).Trim();
-            if(error.Length>0 && process.ExitCode==0 && !strict && exe!=probe) log(error);
+            diagnostic?.Invoke(error);
+            if(diagnostic==null && error.Length>0 && process.ExitCode==0 && !strict && exe!=probe) log(error);
             if(process.ExitCode!=0 || ((strict || exe==probe) && error.Length>0))
             {
                 log(error);
@@ -104,7 +105,8 @@ internal sealed partial class RangeExport(string ffmpeg,string probe,Action<stri
         if(consent!=null)consent.Check(dest);
         else if(File.Exists(dest)) throw new IOException("Already exists: "+dest);
         var part=Path.Combine(folder,".vcs-"+Guid.NewGuid().ToString("N")+".partial");
-        double duration=cut.End-cut.Start;
+        double duration=join==null?cut.End-cut.Start:
+            (kind==OutputKind.Working?new Finishing():finish??new()).Plan(join).Duration;
         try
         {
             var args=join!=null?Joined(clip.FullPath,join,kind,info,part,defaults??new(),finish??new(),Settings):Arguments(clip.FullPath,cut,kind,info.Interlaced,part,defaults,info.Audio!="No audio stream",info.Frame,finish,Settings);

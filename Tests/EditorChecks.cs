@@ -131,6 +131,13 @@ internal static class EditorChecks
             check(RangeExport.DecodeArgs(path,true).Contains("av1_cuvid") && !RangeExport.DecodeArgs(path,false).Contains("cuda"),"Explicit hardware and software verification routes");
             var exporter=new RangeExport(ff,probe,Console.WriteLine);
             var joined=new Cut("Joined",0,2.8);
+            var varied=new Finishing(true,true,InSeconds:2,OutSeconds:3,Between:2);
+            var ten=new Cut("Ten",0,10);
+            check(varied.Plan([ten,ten]).Duration==20 && varied.Plan([ten,ten]).Edges[1]==1,"Black dip splits time equally");
+            check((varied with {Cross=true}).Plan([ten,ten,ten]).Duration==26,"Subtract both overlaps");
+            check(varied.Effects(10,false)=="fade=t=in:d=2,fade=t=out:st=7:d=3","Independent opening and closing");
+            check(new Finishing(true).Effects(10,true)=="afade=t=in:d=1" && new Finishing(FadeOut:true).Effects(10,false)=="fade=t=out:st=9:d=1","One-sided fades");
+            check(!RangeExport.Joined(path,[a,b],OutputKind.Working,info,"out",new(),varied with{Cross=true}).Any(x=>x.Contains("fade=")),"No MKV transitions");
             var destination=new Preferences{Root=root,OutputFolder=Path.Combine(root,"Shared output")}.ExportFolder();
             var same=a with {Name="tApE"};
             check(RangeExport.MatchesSource(path,RangeExport.Destination(root,same,OutputKind.Working)),"Protect same-name MKV ignoring case");
@@ -196,6 +203,35 @@ internal static class EditorChecks
                 check(quality.Contains("-cq") && quality.Contains("22") && quality.Any(x=>x.Contains("fps=30000/1001")),"Joined CQ "+codec);
                 var cpu=codec switch {VideoCodec.Av1=>"libsvtav1",VideoCodec.H264=>"libx264",_=>"libx265"};
                 if(!encoders.Contains(cpu))continue;
+                if(codec==VideoCodec.H264)
+                {
+                    var testJob=new RangeExport(ff,probe,Console.WriteLine){Settings=settings with{Speed=3,Scan=ScanMode.Auto},PreferNvdec=false};
+                    foreach(bool cross in new[]{true,false})
+                    {
+                        Cut[] sequence=[b,a,b];
+                        var fx=varied with {Cross=cross,Normalize=true,Offset=25};
+                        var plan=fx.Plan(sequence);
+                        check(plan.Adjusted,"Short ranges adjust transitions");
+                        var outputCut=new Cut("Transition"+cross,0,4.2);
+                        await testJob.One(clip,outputCut,destination,OutputKind.Software,info,_=>{},default,join:sequence,finish:fx);
+                        string video=Path.Combine(destination,outputCut.Name+".mp4");
+                        var resultInfo=PlaybackInfo.Parse(await tools.Run(probe,["-v","quiet","-show_streams","-show_format","-of","json",video],default));
+                        check(Math.Abs(resultInfo.Duration-plan.Duration)<.08 && resultInfo.Audio.Contains("AAC"),"Three-way transition timing "+cross);
+                        string wave=video+".pcm";
+                        await tools.Run(ff,["-v","error","-i",video,"-ac","1","-ar","48000","-f","s16le",wave],default);
+                        var soundBytes=File.ReadAllBytes(wave);
+                        double Peak(double seconds)
+                        {
+                            int start=(int)(seconds*48000);
+                            return Enumerable.Range(start,480).Max(i=>Math.Abs((int)BitConverter.ToInt16(soundBytes,i*2)));
+                        }
+                        check(Peak(1)>200 && Peak(plan.Duration-.6)>200,"Normalized join retains audible signal "+cross);
+                        if(!cross)check(Peak(1.425)<Peak(1)*.25 && Peak(2.825)<Peak(2)*.25,"Audio dips at both cuts with 25 ms offset");
+                        var silent=RangeExport.Joined(path,sequence,OutputKind.Software,info with {Audio="No audio stream"},video+".silent.mp4",new(),fx,testJob.Settings);
+                        await tools.Run(ff,silent.ToArray(),default);
+                        check(File.Exists(video+".silent.mp4") && new FileInfo(video+".silent.mp4").Length>500,"Video-only transition "+cross);
+                    }
+                }
                 foreach(bool combine in new[]{false,true})
                 {
                     var options=settings with{Speed=codec==VideoCodec.Av1?9:3,TargetKbps=combine?500:0,Scan=combine?ScanMode.Frame:ScanMode.Field};

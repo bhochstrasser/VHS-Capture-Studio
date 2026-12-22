@@ -1,5 +1,50 @@
 # VHS Capture Studio release notes
 
+## v1.1.2
+
+### [Audio restoration](docs/edit.md#audio-restoration)
+
+- Added optional high-pass, low-pass, hum reduction, hiss reduction, speech presence, compression and de-clicking in Audio Tools. Presets include a targeted projector thump cut and a gentle music setting.
+- Preview filtered audio, export a filtered PCM WAV or process a replacement WAV during whole-video or range remux. Filters start off and apply to one target at a time.
+- Measure integrated loudness, loudness range and true peak with the current settings.
+- Added a [projector noise example](docs/edit.md#reduce-a-recurring-projector-thump) showing how to compare a cleaned WAV with a filtered preview before remuxing.
+
+### Fixes
+
+- Fixed a playback issue that could leave the player silent after **Return to original audio**. VCS now restores the audio track selected before the WAV preview.
+- Fixed the dark theme label for **Silence audio outside range**.
+
+## v1.1.1
+
+- Choose **Entire video** or **Current range (In to Out)** independently of WAV extraction. Range replacement starts at In with a default offset of zero. Whole-video replacement retains the measured source offset.
+- Preserve audio outside the range by default or select **Silence audio outside range**. Padding and trimming stay inside the selected interval.
+- Preview a range in a separate mpv window or save a 30-second sync test. Remux to a new MKV with the full video stream copied unchanged.
+
+## v1.1.0
+
+### Find and review audio peaks
+
+- Scan the original mono or stereo audio for possible clipping in an entire recording or the current In/Out range. The report shows elapsed time, full-scale samples, isolated hits, runs and the longest run per channel.
+- Review left-channel marks above the timeline and right-channel marks below it. Red marks flag three or more consecutive samples at the same limit. Optional yellow marks show shorter peaks.
+- Step through red marks with a two-second lead-in. Reuse a saved scan for the same recording and interval, or force a fresh scan.
+
+### Replace a soundtrack
+
+- Switch between Video Editing and Audio Tools without picking the video again. Extract a whole track or one range as PCM WAV.
+- Load a cleaned full-length WAV, compare durations and preview it against the picture. The offset starts at the measured difference between the original audio and video timestamps.
+- Save a sync test of up to 30 seconds from the playhead or remux to a new MKV. The full remux copies the first video stream and replaces the audio. Keep the master for other tracks, subtitles and attachments.
+
+### Finish MP4 exports
+
+- Set one-, two- or three-second opening and closing fades separately for individual exports and joined movies.
+- Choose direct cuts, fades to black or crossfades between checked ranges. Crossfades shorten the movie by the overlap. VCS adjusts the displayed duration, progress and verification, and warns when short ranges need shorter fades.
+- Keep lossless MKV trims free of MP4 finishing effects.
+
+### Fixes
+
+- Play selected, Enter, double-click and Open externally now check the current workspace row after changing folders, refreshing or sorting while lengths load.
+- Short normalized joins retain their audio through the ending fade.
+
 ## v1.0.0
 
 Capture VHS tapes as lossless masters, trim them into separate recordings, and create restored viewing copies while keeping the originals.

@@ -23,7 +23,7 @@
   #error Could not read VCS file version.
 #endif
 
-#define ReleaseName "1.0.0"
+#define ReleaseName "1.1.2"
 
 [Setup]
 AppId={{5CF88D18-8DA1-4AB3-B2DE-0C185CB142B3}

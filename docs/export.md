@@ -1,4 +1,4 @@
-[VHS Capture Studio v1.0.0](../README.md) · [Capture](capture.md) · [Edit](edit.md) · **Export**
+[VHS Capture Studio v1.1.2](../README.md) · [Capture](capture.md) · [Edit](edit.md) · **Export**
 
 # Export and verify
 
@@ -25,6 +25,26 @@ Choose **AV1 MP4 · NVIDIA / AAC** on a compatible system, or select the CPU opt
 | One continuous file from checked ranges | Expand **Join checked ranges**, put the ranges in playback order, enter a name, and select **Join**. |
 
 **Check the joins.** Range 2 in the example ends at `00:00:37.220` and range 3 begins at `00:00:37.154`. That repeats about 66 milliseconds of action. For a seamless cut, set the two marks to the same time before joining. For a deliberate cutaway, leave a gap to skip the unwanted footage.
+
+### Set MP4 fades
+
+![MP4 finishing and Join checked ranges with separate fade controls and a choice of Fade to black or Cross fade](../Screenshots/16-VCS-MP4-Transitions.png)
+
+*Three checked ranges create two transitions. Here each transition lasts two seconds, with one-second fades at the beginning and end of the joined movie.*
+
+Expand **MP4 finishing** for separate files. Turn on **Fade in**, **Fade out** or both and choose 1, 2 or 3 seconds for each. These settings apply to every file created by Export selected or Export all.
+
+Expand **Join checked ranges** to set an independent opening and closing for the complete joined movie. Check at least two ranges to enable **Fade between ranges**. Select one transition style for every internal cut, in checked list order.
+
+| Option | What a 2-second transition does | Two 10-second ranges |
+| --- | --- | --- |
+| Off | Cuts directly to the next range | 20 seconds |
+| Fade to black | Fades picture and sound out for one second and back in for one second without a pause | 20 seconds |
+| Cross fade | Blends the last two seconds of one range with the first two seconds of the next | 18 seconds |
+
+Check the duration above the join controls. Overlapping speech can be hard to follow, so listen around the cuts after export. If fades would overlap within a short range, VCS shortens them proportionally and displays a notice. A crossfade needs at least one output frame. For a very short insert, extend it or use a direct cut.
+
+Fades start unchecked at one second when the editor opens. Normalization and audio offset apply to both types of MP4 export. Fades are export effects only. Editor playback and lossless MKV exports stay unchanged.
 
 ## 12. Follow the export
 

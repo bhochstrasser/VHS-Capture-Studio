@@ -23,6 +23,8 @@ public partial class MainWindow
     private void SetupEditor()
     {
         SetupRestoration();
+        SetupAudioTools();
+        SetupFades();
         SetupOutput();
     }
 
@@ -37,6 +39,8 @@ public partial class MainWindow
     private void ResetEditor()
     {
         editing=draftChanged=editReadFailed=false;
+        ResetAudioTools();
+        ResetScan();
         ResetRestoration();
         history.Clear();
         HistoryButtons();
@@ -63,7 +67,8 @@ public partial class MainWindow
             showInfo=false;
             editing=true;
             excluded.Clear();
-            StartFade.IsChecked=EndFade.IsChecked=Normalize.IsChecked=false;
+            ResetFades();
+            Normalize.IsChecked=false;
             AudioOffset.Text="0";
             string stem=Path.GetFileNameWithoutExtension(movieClip.Name);
             JoinName.Text=stem[..Math.Min(stem.Length,125)]+"_joined";
@@ -152,6 +157,7 @@ public partial class MainWindow
     private void GoPoint(object sender,RoutedEventArgs e)=>SeekPoint((string)((Button)sender).Tag=="in"?pointIn:pointOut);
     private void SeekPoint(double t)
     {
+        ResetMarkPosition();
         CancelPreviewRange();
         PauseMovie(true);
         movie?.Send(Transport.Seek(t,true));
@@ -162,6 +168,7 @@ public partial class MainWindow
         HistoryButtons();
         UpdateAssembly();
         DescribeLook();
+        if(audioToolsActive)SoundState();
         InClock.Text=Transport.Clock(pointIn);
         OutClock.Text=Transport.Clock(pointOut);
         bool valid=pointOut>pointIn;
@@ -283,7 +290,7 @@ public partial class MainWindow
         if(exporting!=null || draftChanged || movieClip is not Clip clip || !movieReady)return;
         var join=sender==JoinButton?Included():null;
         if(join!=null && join.Length<2)return;
-        var batch=join!=null?new[]{new Cut(JoinName.Text.Trim(),0,join.Sum(c=>c.End-c.Start))}:
+        var batch=join!=null?new[]{new Cut(JoinName.Text.Trim(),0,Fades(true).Plan(join).Duration)}:
             sender==ExportOne ? new[]{cuts[selectedRange]} : cuts.ToArray();
         var kind=CurrentKind;
         string folder=prefs.ExportFolder();
@@ -310,7 +317,7 @@ public partial class MainWindow
         exporting=stop;
         CancelPreviewRange();
         PauseMovie(true);
-        TopBar.IsEnabled=PlayerHeader.IsEnabled=TransportPanel.IsEnabled=CutControls.IsEnabled=false;
+        EditorTabs.IsEnabled=TopBar.IsEnabled=PlayerHeader.IsEnabled=TransportPanel.IsEnabled=CutControls.IsEnabled=false;
         EditStatus.Text="";
         ExportFile.Text=ExportElapsed.Text="";
         ExportFooter.Visibility=Visibility.Visible;
@@ -327,7 +334,7 @@ public partial class MainWindow
 
             if(prefs.OutputFolder!=null && !Directory.Exists(folder))
                 throw new IOException("Output folder unavailable. Reconnect the drive or choose another folder.");
-            var finish=ReadFinish(kind);
+            var finish=ReadFinish(kind,join!=null);
             var settings=kind==OutputKind.Working?null:ReadOutput();
             var choices=new Dictionary<string,ReplaceConsent>(StringComparer.OrdinalIgnoreCase);
             foreach(var cut in batch)
@@ -388,7 +395,7 @@ public partial class MainWindow
             ExportBar.IsIndeterminate=false;
             ExportFooter.Visibility=Visibility.Collapsed;
             ShowExports.Visibility=done>0?Visibility.Visible:Visibility.Collapsed;
-            TopBar.IsEnabled=PlayerHeader.IsEnabled=TransportPanel.IsEnabled=CutControls.IsEnabled=true;
+            EditorTabs.IsEnabled=TopBar.IsEnabled=PlayerHeader.IsEnabled=TransportPanel.IsEnabled=CutControls.IsEnabled=true;
             EditStatus.BringIntoView();
             if(done>0 && string.Equals(CurrentPath,folder,StringComparison.OrdinalIgnoreCase)) _=Scan();
         }

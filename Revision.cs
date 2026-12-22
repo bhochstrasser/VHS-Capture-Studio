@@ -27,7 +27,7 @@ public partial class MainWindow
             header.SetResourceReference(ForegroundProperty,active?"Accent":"Muted");
         }
         if(Videos.ItemsSource==null)return;
-        var selected=Videos.SelectedItem;
+        var selected=SelectedVideo;
         if(CollectionViewSource.GetDefaultView(Videos.ItemsSource) is ListCollectionView view)
             view.CustomSort=order;
         if(selected!=null){Videos.SelectedItem=selected; Videos.ScrollIntoView(selected);}

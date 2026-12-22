@@ -40,6 +40,7 @@ public partial class MainWindow
         bool av1=CurrentCodec==VideoCodec.Av1;
         bool mp4=CurrentKind!=OutputKind.Working;
         Mp4Options.Visibility=FinishBox.Visibility=PreferGpu.Visibility=mp4?Visibility.Visible:Visibility.Collapsed;
+        UpdateFadeSummary();
         SpeedChoice.ItemsSource=gpu?Enumerable.Range(1,7).Select(i=>"P"+i+(i==1?" · fastest":i==7?" · highest quality":"")).ToArray():
             av1?Enumerable.Range(1,12).Select(i=>"SVT "+i+(i==1?" · slowest":i==12?" · fastest":"")).ToArray():OutputSettings.CpuSpeeds;
         RateChoice.ItemsSource=new[]{gpu?"Constant quality · CQ":"Constant quality · CRF","Target bitrate · VBR"};

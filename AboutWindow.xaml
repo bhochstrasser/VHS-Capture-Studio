@@ -15,7 +15,8 @@
   <TextBlock Text="Capture faithfully. Restore carefully. Preserve permanently." Margin="0,18,0,16" TextWrapping="Wrap"/>
   <Border Background="{DynamicResource Surface}" CornerRadius="8" Padding="14">
    <StackPanel>
-    <DockPanel><TextBlock Text="Developed by" Width="110" Foreground="{DynamicResource Muted}"/><TextBlock Text="Bryan Hochstrasser"/></DockPanel>
+    <DockPanel><TextBlock Text="Design &amp; testing" Width="110" Foreground="{DynamicResource Muted}"/><TextBlock Text="Bryan Hochstrasser"/></DockPanel>
+    <DockPanel Margin="0,8,0,0"><TextBlock Text="Coding help" Width="110" Foreground="{DynamicResource Muted}"/><TextBlock Text="ChatGPT"/></DockPanel>
     <DockPanel Margin="0,8,0,0"><TextBlock Text="Runtime" Width="110" Foreground="{DynamicResource Muted}"/><TextBlock x:Name="RuntimeLabel" TextWrapping="Wrap"/></DockPanel>
     <DockPanel Margin="0,8,0,0"><TextBlock Text="Media tools" Width="110" Foreground="{DynamicResource Muted}"/><TextBlock Text="FFmpeg, FFprobe and mpv" TextWrapping="Wrap"/></DockPanel>
    </StackPanel>

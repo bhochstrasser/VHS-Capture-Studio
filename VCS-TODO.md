@@ -1,16 +1,18 @@
 # VHS Capture Studio roadmap
 
-The [v1.0.0 release notes](CHANGELOG.md) describe the current feature set. The following milestones are planned and may change.
-
-## 1.1.0 — Audio analysis
-
-- [ ] Manual Scan for clipping beside Peak limiter for one range or the entire master. Keep per-channel detail, distinguish isolated samples from sustained runs, display dense red ticks, and benchmark a disposable cache outside the edit plan.
+See the [v1.1.2 release notes](CHANGELOG.md#v112) for audio restoration and the [v1.1.1 release notes](CHANGELOG.md#v111) for range replacement and the preceding release for clipping analysis, Audio Tools, MP4 transitions and the workspace selection fix. Future plans may change.
 
 ## 1.2.0 — Archival packaging
 
 - [ ] Plan M-DISC, Blu-ray and 100 GB BDXL sets by usable capacity. Detect oversized files, stage masters and related files, write an inventory and checksums, and verify discs. Direct burning remains undecided.
 
+## Future — Field order analysis
+
+- [ ] Recommend field order from motion, report uncertainty, show expected export rate and separate advanced field order overrides from deinterlacing rate.
+
 ## Later ideas
+
+- [ ] Explore audio de-clipping, a parametric equalizer and an interactive waveform.
 
 - [ ] Exclude intervals within a range and preview both sides of cuts.
 - [ ] Keep HD webcam and HDHomeRun experiments deferred while VCS focuses on VHS preservation.

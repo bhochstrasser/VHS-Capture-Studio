@@ -8,6 +8,11 @@ namespace Studio;
 
 public sealed record Clip(string Name, string FullPath, long Bytes, DateTime Modified) : System.ComponentModel.INotifyPropertyChanged
 {
+    // WPF tracks selection by item identity. Duration and binding subscribers
+    // change while the list is displayed and must never change the row hash.
+    public bool Equals(Clip? other) => ReferenceEquals(this,other);
+    public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
+
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     internal double Seconds { get; private set; }
     public string Length { get; private set; } = "…";
@@ -23,6 +28,11 @@ public sealed record Clip(string Name, string FullPath, long Bytes, DateTime Mod
 
 public static class Workspace
 {
+    // Check the current sorted view, including after a refresh of the same folder.
+    internal static Clip? SelectedRow(System.Collections.IList rows,int index,object? selected) =>
+        index>=0 && index<rows.Count && selected is Clip clip && ReferenceEquals(rows[index],clip)
+            ? clip : null;
+
     public static readonly string[] Folders = { "Test Videos", "Captures", "Exports" };
     private static readonly HashSet<string> Extensions = new(StringComparer.OrdinalIgnoreCase)
         { ".mkv", ".avi", ".mp4", ".mov", ".mpg", ".mpeg", ".wmv", ".m4v", ".ts", ".vob", ".dv", ".m2ts" };

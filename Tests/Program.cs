@@ -14,6 +14,8 @@ void Check(bool ok, string name)
 }
 try
 {
+    WorkspaceSelectionChecks.Run(Check);
+    await AudioToolsChecks.Run(Check,temp.FullName);
     var p = Preferences.Load(file, out string? warning);
     Check(!p.Light && p.Root == null && warning == null && p.Folder == 0, "First launch defaults");
     var routes=new Preferences{Root=root};
@@ -242,6 +244,7 @@ try
     Reject(() => ProfileBook.Open(catalog, legacy), "Corrupt profiles reported");
     Check(File.ReadAllText(catalog) == "{broken", "Corrupt file never overwritten by migration");
     Check(File.ReadAllText(file) == originalSettings, "Profile operations leave workspace preferences untouched");
+    await ClippingChecks.Run(Check,temp.FullName);
     await PlaybackChecks.Run(Check);
     await EditorChecks.Run(Check);
     GainChecks.Run(Check);

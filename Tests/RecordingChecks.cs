@@ -187,7 +187,6 @@ internal static class RecordingChecks
             var coldResult = await new PreviewSession(ff,coldPlan,logs.Add){Recording=coldJob}.RunAsync(default);
             check(coldResult.Message==null && coldJob.Report is {EarlyGaps:1,LaterGaps:0, Samples:1390752,TimingWarning:true}
                 && coldJob.Notice?.Contains("Audio timing")==true,"Warmup off reproduces VIDBOX sample count and warns");
-            using var stop=new CancellationTokenSource(TimeSpan.FromSeconds(10));
             try { RecordingJob.VerifyReplacement(ff,candidate.Partial);throw new Exception("Invalid media"); }
             catch(IOException){check(File.Exists(target.Final),"Corrupt replacement rejected");}
             var replaceJob=new RecordingJob(folder.FullName,probe,replacement,logs.Add);
@@ -201,6 +200,8 @@ internal static class RecordingChecks
             check(timedSwap.Saved==target.Final && Math.Abs(timedSwap.Duration-2)<.1,"Automatic timed stop verifies and publishes replacement");
             var manual = new RecordingJob(folder.FullName,probe,full with {CaptureSeconds=120, Aspect="16:9", Order="Bottom field first", CaptureName="Game 1 – 100%.mkv"},logs.Add);
             var session = new PreviewSession(ff,Generated(true),logs.Add){ Recording=manual };
+            // Start this timeout after the preceding replacement tests have finished.
+            using var stop=new CancellationTokenSource(TimeSpan.FromSeconds(10));
             var run = session.RunAsync(stop.Token);
             while (!run.IsCompleted && session.Media.Frames<35 && !stop.IsCancellationRequested) await Task.Delay(30);
             stop.Cancel();

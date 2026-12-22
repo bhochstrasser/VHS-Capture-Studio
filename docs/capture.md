@@ -1,4 +1,4 @@
-[VHS Capture Studio v1.0.0](../README.md) · **Capture** · [Edit](edit.md) · [Export](export.md)
+[VHS Capture Studio v1.1.2](../README.md) · **Capture** · [Edit](edit.md) · [Export](export.md)
 
 # Capture your first tape
 
@@ -54,6 +54,6 @@ Open the MKV and select **Recording info**. Check the video format, display aspe
 
 ![Recording info showing FFV1 video at 720 × 480 and stereo PCM audio at 48 kHz](../Screenshots/06-VCS-Master-Recording-Information.png)
 
-**Reading the field order.** Screenshot 06 shows version 0.9.8. Its Bottom field first label can disagree with the capture profile. In v1.0.0, VCS checks the decoded frame flags when an FFV1 stream reports an ambiguous tag. These flags describe the recording metadata. Check motion with deinterlacing enabled before changing the capture profile. If order is uncertain, keep the master and review a fast pan or a running player.
+**Reading the field order.** Screenshot 06 shows version 0.9.8. Its Bottom field first label can disagree with the capture profile. Since v1.0.0, VCS checks the decoded frame flags when an FFV1 stream reports an ambiguous tag. These flags describe the recording metadata. Check motion with deinterlacing enabled before changing the capture profile. If order is uncertain, keep the master and review a fast pan or a running player.
 
 [Next — Mark ranges and restore audio →](edit.md)

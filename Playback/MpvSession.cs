@@ -28,6 +28,10 @@ internal sealed class MpvSession : IDisposable
     internal static string Encode(params object[] command) => JsonSerializer.Serialize(new { command });
     internal void Send(params object[] command) => queue.Writer.TryWrite(Encode(command));
 
+    internal void ReadAudioTracks()=>queue.Writer.TryWrite("""{"command":["get_property","track-list"],"request_id":703}""");
+
+    internal void PreviewWave(string path)=>queue.Writer.TryWrite(JsonSerializer.Serialize(new {command=new[]{"audio-add",path,"select"},request_id=702}));
+
     internal void ReadPeaks()=>queue.Writer.TryWrite("""{"command":["get_property","af-metadata/vcs"],"request_id":701}""");
 
     internal static ProcessStartInfo StartInfo(string exe, string endpoint, long window, int volume, bool mute)
@@ -137,7 +141,7 @@ internal sealed class MpvSession : IDisposable
         {
             using var doc = JsonDocument.Parse(line);
             var root = doc.RootElement;
-            if(root.TryGetProperty("request_id",out var id) && id.ToString()=="701")
+            if(root.TryGetProperty("request_id",out var id) && id.ToString() is "701" or "702" or "703")
             {
                 Message?.Invoke(root.Clone());
                 continue;

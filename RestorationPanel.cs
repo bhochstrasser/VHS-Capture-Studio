@@ -148,6 +148,7 @@ public partial class MainWindow
         try { RefreshPresets(); }
         catch(Exception ex){PresetList.ItemsSource=null;Notify(ex.Message);}
         UpdateInfoPanel();
+        ScanScope.SelectedIndex=wholeTape?0:1;
         RestoreScroll.ScrollToTop();
 
         PlayerPage.Focus();
@@ -191,7 +192,7 @@ public partial class MainWindow
     {
         filterTimer.Stop();
         if(movie==null || !movieReady)return;
-        var r=restoring?(originalPreview?new Restoration():CurrentLook()):editing?EffectiveLook:new();
+        var r=audioToolsActive?new Restoration():restoring?(originalPreview?new Restoration():CurrentLook()):editing?EffectiveLook:new();
         CompareLook.Content=originalPreview?"Show restored":"Show original";
         var intended=restoring?CurrentLook():r;
         bool trimmed=intended.Left+intended.Right+intended.Top+intended.Bottom>0;

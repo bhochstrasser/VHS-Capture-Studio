@@ -20,12 +20,18 @@ if errorlevel 1 goto :fail
 for %%F in ("VHS Capture Studio.exe" "VHS Capture Studio.dll" "VHS Capture Studio.deps.json" "VHS Capture Studio.runtimeconfig.json" "coreclr.dll" "PresentationFramework.dll") do if not exist "%STAGE%\%%~F" goto :missing
 "%ISCC%" "/DPublishDir=%STAGE%" "VCS.iss"
 if errorlevel 1 goto :fail
+rem Hash only the exact setup produced by this successful self-contained build.
+powershell.exe -NoLogo -NoProfile -NonInteractive -Command "$ErrorActionPreference = 'Stop'; $v = ([xml](Get-Content -LiteralPath 'VHSStudio.csproj' -Raw)).Project.PropertyGroup.Version; $name = 'VCS-' + $v + '-win-x64-SelfContained-Setup.exe'; $exe = Get-Item -LiteralPath (Join-Path 'bin\Installer' $name); $hash = (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash; if ($hash.Length -ne 64) { throw 'Missing SHA-256 digest' }; [IO.File]::WriteAllText(($exe.FullName + '.sha256.txt'), ($hash + '  ' + $exe.Name + [Environment]::NewLine), [Text.Encoding]::ASCII)"
+if errorlevel 1 goto :checksum
 rmdir /s /q "%STAGE%"
-echo Installer ready in "%CD%\bin\Installer"
+echo Installer and SHA-256 checksum ready in "%CD%\bin\Installer"
 popd
 pause
 exit /b 0
 
+:checksum
+echo Could not create the checksum. Do not publish the installer until its digest is verified.
+goto :fail
 :project
 echo Extract both files next to VHSStudio.csproj and the Assets folder.
 goto :fail
