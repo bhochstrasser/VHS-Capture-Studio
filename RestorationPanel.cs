@@ -107,6 +107,7 @@ public partial class MainWindow
     }
     private void FillLook(Restoration r)
     {
+        if(wholeTape)r=r with{Gain=recordingLook.Gain,Limiter=recordingLook.Limiter,Mapping=recordingLook.Mapping};
         changingLook=true;
         double[] values=[r.Brightness,r.Contrast,r.Saturation,r.Gamma,r.Hue,r.Sharpness,r.Noise,
             r.Left,r.Right,r.Top,r.Bottom,r.Gain];
@@ -137,6 +138,7 @@ public partial class MainWindow
     {
         if(!movieReady || editReadFailed || exporting!=null)return;
         wholeTape=sender==RecordingLook;
+        RangeLevels.Visibility=wholeTape?Visibility.Collapsed:Visibility.Visible;
         restoring=true;
         changingLook=true;
         RestoreTitle.Text=wholeTape?"Recording defaults":"Range  ·  "+CutName.Text;

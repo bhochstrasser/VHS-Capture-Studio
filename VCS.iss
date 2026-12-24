@@ -23,7 +23,10 @@
   #error Could not read VCS file version.
 #endif
 
-#define ReleaseName "1.1.2"
+#define ReleaseName GetStringFileInfo(AddBackslash(SourcePath) + Payload + "\" + ProductName + ".dll", "ProductVersion")
+#if ReleaseName == ""
+  #error Missing product version
+#endif
 
 [Setup]
 AppId={{5CF88D18-8DA1-4AB3-B2DE-0C185CB142B3}
@@ -54,6 +57,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 #ifdef PublishDir
 Source: "{#Payload}\*"; DestDir: "{app}"; Excludes: "*.pdb"; Flags: ignoreversion recursesubdirs createallsubdirs
 #else
+Source: "{#Payload}\*.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}\{#ProgramExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}\{#ProductName}.dll"; DestDir: "{app}"; Flags: ignoreversion

@@ -4,6 +4,13 @@ internal static class AudioToolsChecks
 {
     public static async Task Run(Action<bool,string> check,string root)
     {
+        var partA=new SoundSection("Speech",1,2,"ffmpeg",true,new AudioCleanup(High:200));
+        var partB=partA with{Name="Music",In=2,Out=3,Enabled=false};
+        SoundSection.Validate([partA,partB],4);
+        bool blocked=false;
+        try{SoundSection.Validate([partA,partB with{In=1.5}],4);}
+        catch(InvalidDataException){blocked=true;}
+        check(blocked,"Overlapping audio sections are rejected");
         var lane=new ClipLane();
         short[] samples=[32767,0,32767,32767,0,-32768,-32768,-32768,0,32767];
         for(int i=0;i<samples.Length;i++)lane.Add(samples[i],i,100);
@@ -41,6 +48,42 @@ internal static class AudioToolsChecks
         async Task<string> Hash(string file)=>await tools.Run(ff,["-v","error","-i",file,"-map","0:v:0","-c","copy","-f","hash","-"],default);
         string hash=await Hash(path);
         check(hash.Contains("SHA256=") && hash==await Hash(output),"Remux preserves video packet bytes");
+        string sectionMovie=path+".sections.mkv";
+        await job.Sections(source,music,[partA,partB],"",AudioAction.Remux,sectionMovie,0,4,50,_=>{},default);
+        check(hash==await Hash(sectionMovie),"Restored sections preserve video bytes");
+        async Task<byte[]> StereoBytes(string file,string leaf)
+        {
+            string dump=Path.Combine(root,leaf);
+            await tools.Run(ff,["-v","error","-i",file,"-map","0:a","-ac","2","-f","s16le",dump],default);
+            return File.ReadAllBytes(dump);
+        }
+        byte[] changedTrack=await StereoBytes(sectionMovie,"after.pcm"),baseTrack=await StereoBytes(output,"before.pcm");
+        check(changedTrack.Length==4*192000 && changedTrack.Take(192000).SequenceEqual(baseTrack.Take(192000))
+            && changedTrack.Skip(384000).SequenceEqual(baseTrack.Skip(384000)) && !changedTrack.SequenceEqual(baseTrack),
+            "Only enabled audio changes, including source delay");
+        var legacy=System.Text.Json.JsonSerializer.Deserialize<SoundSection>(
+            """{"Name":"Old","In":1,"Out":2,"Mode":"strong","Enabled":true,"Filter":{}}""");
+        check(legacy is {Policy:"Override",Fade:50},"Legacy section defaults");
+        check(legacy!.Extra.Length==0,"Legacy sections load without additional filters");
+        var stacked=partA with{Extra=["ffmpeg"]};
+        var combined=path+".combined.mkv";
+        await job.Sections(source,music,[stacked,partB with{Enabled=true,Mode="quiet20"}],"",
+            AudioAction.Remux,combined,0,4,50,_=>{},default,levels:new Restoration(Gain:-2.5,Limiter:true,Mapping:AudioMapping.Left));
+        var processed=await StereoBytes(combined,"combined.pcm");
+        check(processed.Length==baseTrack.Length && await Hash(combined)==hash,"Stack, mapping and levels retain timing and video");
+        static int Peak(byte[] track,int second)=>Enumerable.Range(second*48000+4800,38400)
+            .Max(i=>Math.Abs((int)BitConverter.ToInt16(track,i*4)));
+        check(Peak(processed,2)>0 && Peak(processed,2)<Peak(processed,0)*.12,"Static attenuation leaves quieter audio");
+        SoundSection[] layers=[partA with{Policy="Bypass"},partB with{Enabled=true,Mode="mute"},
+            partA with{In=3,Out=3.8,Policy="Stack",Mode="fade"}];
+        var layered=path+".layered.mkv";
+        await job.Sections(source,music,layers,"",AudioAction.Remux,layered,0,4,50,_=>{},default,partA);
+        byte[] rendered=await StereoBytes(layered,"layered.pcm");
+        check(rendered.Skip(192000).Take(192000).SequenceEqual(baseTrack.Skip(192000).Take(192000)),
+            "Bypass restores the source through global filtering");
+        check(rendered.Skip(384000).Take(192000).All(v=>v==0),"Instant silence");
+        check(rendered.Skip(3*192000+9600).Take(134400).All(v=>v==0) &&
+            rendered.Skip(3*192000).Take(9600).Any(v=>v!=0),"Faded silence has a ramp and silent center");
         var raw=Path.Combine(root,"delay.raw");
         await tools.Run(ff,["-v","error","-i",output,"-map","0:a","-f","s16le",raw],default);
         byte[] bytes=File.ReadAllBytes(raw);

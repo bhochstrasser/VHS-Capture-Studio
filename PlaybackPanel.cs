@@ -257,7 +257,7 @@ public partial class MainWindow
                         if (data.GetDouble() > 0) length = data.GetDouble();
                         break;
                     case "time-pos" when data.ValueKind == JsonValueKind.Number:
-                        if (!dragging) { position = Math.Max(0,data.GetDouble()); PreviewPosition(); DrawTimeline(); }
+                        if (!dragging) { position = Math.Max(0,data.GetDouble()); PreviewPosition(); EndReview(); DrawTimeline(); }
                         return;
                     case "pause": paused = data.ValueKind == JsonValueKind.True; break;
                     case "eof-reached": atEnd = data.ValueKind == JsonValueKind.True; break;
@@ -475,6 +475,10 @@ public partial class MainWindow
         int jump = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 10 : 1;
         switch (e.Key)
         {
+            case Key.I when SectionsBox.IsVisible && SectionsBox.IsExpanded && !sectionLocked:
+                SectionIn.Text=Transport.Clock(position);break;
+            case Key.O when SectionsBox.IsVisible && SectionsBox.IsExpanded && !sectionLocked:
+                SectionOut.Text=Transport.Clock(position);break;
             case Key.I when VideoEditView.IsVisible: if(!e.IsRepeat) SetPoint(true); break;
             case Key.O when VideoEditView.IsVisible: if(!e.IsRepeat) SetPoint(false); break;
             case Key.F11: if (!e.IsRepeat) ToggleScreen(); break;

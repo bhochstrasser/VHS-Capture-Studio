@@ -51,7 +51,7 @@ internal sealed record TrackInfo(string Codec,int Rate,int Channels,double Start
 internal sealed partial class RangeExport
 {
     internal async Task AudioFile(AudioAction action,Clip source,Clip? replacement,string dest,
-        double start,double end,int offset,ReplaceConsent? consent,Action<ExportProgress> report,CancellationToken token,bool rangeOnly=false,AudioPatch? patch=null,AudioCleanup? cleanup=null)
+        double start,double end,int offset,ReplaceConsent? consent,Action<ExportProgress> report,CancellationToken token,bool rangeOnly=false,AudioPatch? patch=null,AudioCleanup? cleanup=null,double windowStart=0)
     {
         bool wav=action==AudioAction.Extract, test=action==AudioAction.Test;
         if(MatchesSource(source.FullPath,dest) || replacement!=null && MatchesSource(replacement.FullPath,dest))
@@ -88,7 +88,7 @@ internal sealed partial class RangeExport
             if(offset/1000d>=patch.Out-patch.In || track.Duration+offset/1000d<=0)
                 throw new InvalidDataException("The replacement does not overlap the selected range.");
         }
-        else if(!wav && (offset/1000d>=start+duration || track.Duration+offset/1000d<=start))
+        else if(!wav && (offset/1000d>=start+duration || track.Duration+windowStart+offset/1000d<=start))
             throw new InvalidDataException("The replacement does not overlap this interval.");
         string effects=cleanup?.Chain(track.Rate)??"";
         string prefix=effects==""?"":effects+",";
@@ -147,7 +147,7 @@ internal sealed partial class RangeExport
             }
             else
             {
-                double skip=start-offset/1000d;
+                double skip=start-windowStart-offset/1000d;
                 if(skip>0)args.AddRange(["-ss",Seconds(skip)]);
                 args.AddRange(["-i",replacement!.FullPath,"-map","0:V:0","-map","1:a:0","-map_chapters",test?"-1":"0"]);
                 // Align the WAV once, then pad or trim only audio. Never shorten the master video.

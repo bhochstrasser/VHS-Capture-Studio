@@ -48,7 +48,7 @@ public partial class MainWindow
     private void HistoryButtons()
     {
         FitControls();
-        HistoryPanel.Visibility=editing && !restoring && !movieFull && !showInfo?Visibility.Visible:Visibility.Collapsed;
+        HistoryPanel.Visibility=!audioToolsActive && editing && !restoring && !movieFull && !showInfo?Visibility.Visible:Visibility.Collapsed;
         UndoButton.IsEnabled=history.CanUndo;
         RedoButton.IsEnabled=history.CanRedo;
     }

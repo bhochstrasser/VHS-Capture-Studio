@@ -1,4 +1,4 @@
-[VHS Capture Studio v1.1.2](../README.md) · [Capture](capture.md) · **Edit** · [Export](export.md)
+[VHS Capture Studio v1.2.0](../README.md) · [Capture](capture.md) · **Edit** · [Export](export.md)
 
 # Edit the recording
 
@@ -17,9 +17,9 @@ Open the master in **Workspace → Captures** and select **Edit**. A range ident
 
 ## 8. Set a baseline for the recording
 
-Under **Restoration**, choose **Recording**. Start with a representative scene. Compare changes with **Show original**, then choose **Apply**. Ranges that use recording settings share these adjustments.
+For recording-wide sound adjustments, open **Audio Tools → Channel mapping & levels** and click **Apply recording levels**. For picture adjustments, open **Video Editing → Restoration → Recording**. Start with a representative scene. Compare changes with **Show original**, then choose **Apply**. Ranges that use recording settings share these adjustments.
 
-![Recording defaults with original stereo, gain set to −2.5 dB and a −1 dBFS peak limiter](../Screenshots/08-VCS-Restoration.png)
+![Earlier recording defaults before audio controls moved to Audio Tools](../Screenshots/08-VCS-Restoration.png)
 
 The basketball example uses **Original stereo**, **−2.5 dB** gain, and a **−1 dBFS** peak limiter. Listen to your own recording before choosing a gain. Lowering gain can tame loud sections, but it cannot recover peaks already clipped in the source.
 
@@ -37,11 +37,9 @@ Select **Apply** and listen across both boundaries. The range's −4.0 dB replac
 
 ## Scan for clipping
 
-![Cached scan with left-channel marks above the timeline and right-channel marks below it](../Screenshots/15-VCS-Clipping-Analysis.png)
+![Clipping analysis with channel counts and timeline marks](../Screenshots/24-Clipping-Analysis.png)
 
-*Mark 38 of 162 is on the left channel at 00:51:12.640. The player starts about two seconds earlier so you can hear the lead-in.*
-
-Open **Restoration → Recording** or **This range**. Under **Clipping · Original audio**, check the interval and choose **Scan for clipping**. The range option uses the current In and Out points, including unsaved changes. The recording option scans the entire file.
+Open **Audio Tools → Audio analysis · clipping**. Under **Clipping · Original audio**, check the interval and choose **Scan for clipping**. The range option uses the current In and Out points, including unsaved changes. The recording option scans the entire file.
 
 - Left-channel ticks appear above the scrubber and right-channel ticks below. Mono uses only the upper lane. Nearby marks merge at the current timeline width. Both lanes at the same spot can mean two events close together.
 - A red mark means at least three consecutive samples at the same positive or negative full-scale limit. Full scale counts every sample at either limit. Isolated counts single hits. Longest is measured in samples.
@@ -68,34 +66,25 @@ Turn on **Yellow · 1–2 samples** to see very brief full-scale peaks. **Red ·
 
 ## Audio Tools
 
-Open a capture or exported video, choose **Edit → Audio Tools**, and use the same player and timeline. Switching tabs keeps your edit points. Audio Tools uses the loaded file before any editor adjustments. To replace sound on a trimmed movie, export the trim first and reopen that file.
+Open a capture or exported video, choose **Edit → Audio Tools**, and use the same player and timeline. Switching tabs keeps your edit points. Scans analyze the loaded file before editor adjustments. [Restore a soundtrack](audio.md) covers presets, saved sections and recording gaps. To replace sound on a trimmed movie, export the trim first and reopen that file.
 
 ### Audio restoration
 
-Open **Edit → Audio Tools**. Click the arrow beside **Audio restoration**, just above **Extract WAV**, to reveal the filters. Filters start off for each recording. The settings here are independent of the Video Editing controls and MP4 finishing.
+Open **Edit → Audio Tools → Audio restoration**. Filters start off for each recording. The settings here are independent of the Video Editing controls and MP4 finishing.
 
 | Apply to | What changes | How to listen |
 |---|---|---|
 | Replacement WAV | A loaded WAV during preview, sync test, remux or **Save filtered WAV** | Choose the WAV under **Replace audio** and preview with the picture. |
 | Source extraction | The original track or selected interval during **Extract filtered WAV** | Choose the interval under **Extract WAV** and use **Preview source in mpv (30 s)**. |
 
-To restore a recording without an external audio editor, choose **Source extraction**, filter the audio and extract the WAV. Choose the matching replacement interval and load that WAV. Keep the preset **Off** or leave the target on **Source extraction** to avoid applying the filters twice. The original recording stays intact.
+For direct restoration, use [Apply as global preset](audio.md#use-custom-ffmpeg-settings) and preview the saved audio. When reusing an already filtered WAV, leave additional filters off unless you intend a second pass.
 
 #### Reduce a recurring projector thump
 
-![A noise-reduced replacement WAV with the projector preset, a 100 Hz high-pass filter and a 216.8 Hz cut enabled](../Screenshots/18-VCS-Audio-Restoration.png)
-
-1. Under **Replace audio**, choose **Entire video** and load the full-length noise-reduced WAV. Keep the detected offset if the WAV starts with the first original audio sample.
-2. Expand **Audio restoration** and set **Apply to** to **Replacement WAV**. Find a passage where you can hear both speech and the thump.
-3. Set the preset to **Off** and choose **Save 30 s sync test**. This gives you a sample of the cleaned WAV alone.
-4. At the same playhead position, choose **Projector thump · after Movavi** and **Preview filtered WAV in mpv (30 s)**. Compare this preview with the saved sample. Listen for a quieter thump and check that the voice still sounds natural.
-5. If you prefer the filtered version, leave the preset selected and choose **Remux to new MKV**. VCS applies the filters to the loaded WAV as it writes the new movie. One remux is enough.
-
-The preset combines a 100 Hz high-pass filter with a 12 Hz-wide cut of 10 dB centered at 216.8 Hz. It was tuned for this recording. You can try it with a PCM WAV from any editor.
-
-**Reading the timing in this example.** The +50 ms offset restores the source audio’s start time. The −0.047 s end difference means VCS will add 47 ms of silence at the end. Use the offset measured for your own recording.
-
-**Save filtered WAV** creates a separate copy without video offset or range padding. If you load that copy as the replacement, turn the preset off to avoid applying it twice.
+1. Choose **Entire video** under **Replace audio** and load the full-length WAV from the external noise removal pass. Keep the detected offset if the WAV starts at the first source audio sample.
+2. Expand **Audio restoration**. Set **Apply to** to **Replacement WAV** and choose **Projector thump · after Movavi**. This combines a 100 Hz high-pass with a 12 Hz-wide cut of 10 dB at 216.8 Hz. The preset works with any compatible PCM WAV. It targets a particular recording, so audition it on other projectors.
+3. Move to a passage with both narration and the thump. Choose **Preview filtered WAV in mpv (30 s)**. Compare the same passage with **Off**. Re-select the desired preset before saving.
+4. Choose **Remux to new MKV** to filter during replacement. **Save filtered WAV** is optional and saves the entire processed WAV without any video offset or range padding. If you load that processed copy, turn filtering off first.
 
 #### Choose a starting point
 
@@ -137,7 +126,7 @@ The two selectors work independently. **Extract WAV** chooses the sound to save.
 6. Choose **Preview range in mpv (30 s)** to open a temporary sample in a separate player window. **Save 30 s sync test** keeps a copy. Both start at the playhead inside the range or two seconds before In when the playhead is outside. To hear the return to original sound, position the playhead a few seconds before Out.
 7. Choose **Remux to new MKV**. VCS copies the complete video and writes PCM audio at the original track’s sample rate and channel count. Keep the original for additional tracks, subtitles and attachments.
 
-![Audio Tools showing the extraction interval, replacement WAV and audio offset](../Screenshots/17-VCS-Audio-Tools.png)
+![Audio Tools showing the extraction interval, replacement WAV and audio offset](../Screenshots/17-VCS-Audio-Tools.webp)
 
 **Example — Keep only the Super 8 sound.** A transfer starts with silent 8 mm films set to music and ends with Super 8 footage recorded with sound. Mark the Super 8 section through the end of the tape. Extract that range and choose the same WAV for range replacement, with no cleanup needed. Check **Silence audio outside range**. The new MKV plays the earlier films silently and keeps the Super 8 sound in place.
 

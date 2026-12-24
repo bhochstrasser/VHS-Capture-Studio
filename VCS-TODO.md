@@ -1,8 +1,12 @@
 # VHS Capture Studio roadmap
 
-See the [v1.1.2 release notes](CHANGELOG.md#v112) for audio restoration and the [v1.1.1 release notes](CHANGELOG.md#v111) for range replacement and the preceding release for clipping analysis, Audio Tools, MP4 transitions and the workspace selection fix. Future plans may change.
+See the [v1.2.0 release notes](CHANGELOG.md#v120) for audio restoration and static detection. Future plans may change.
 
-## 1.2.0 — Archival packaging
+## Planned for 1.2.1 — Tool setup
+
+- [ ] Evaluate bundling Python, NumPy, SciPy, FFmpeg, FFprobe and mpv. Support custom paths and validate installation offline.
+
+## Planned — Archival packaging
 
 - [ ] Plan M-DISC, Blu-ray and 100 GB BDXL sets by usable capacity. Detect oversized files, stage masters and related files, write an inventory and checksums, and verify discs. Direct burning remains undecided.
 

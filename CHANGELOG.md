@@ -1,17 +1,31 @@
 # VHS Capture Studio release notes
 
-## v1.1.2
+## v1.2.0
 
-### [Audio restoration](docs/edit.md#audio-restoration)
+### Added
+
+- Saved audio sections with global presets, override, stack and bypass modes. Split sections, reorder filters, preview 30 seconds and undo or redo edits.
+- Python presets for VHS hiss, road noise, periodic projector noise and PA ringing. Custom FFmpeg settings can also be applied globally or per section.
+- Cached static detection with sensitivity and duration controls, timeline markers, saved-range filtering, individual review and batch acceptance. Silence or attenuate a transition while keeping its video.
+- Restored WAV export and full-length MKV remux using saved audio settings.
+
+### Changed
+
+- Moved recording-wide channel mapping, gain, peak limiting and clipping analysis into Audio Tools. Restored audio actions remain visible with panels collapsed.
+- Protected active inputs with an explicit warning. Restored MKVs can replace existing outputs after confirmation and verification.
+
+### Fixed
+
+- Kept the selected section under the pointer during double-click playback and improved section list colors in both themes.
+- Prevented duplicate filters within a section and excluded fully silenced candidates from repeat reviews.
+
+Static scanning and Python presets require separate Python, NumPy and SciPy installation. See the [audio guide](docs/audio.md).
+
+## v1.1.2
 
 - Added optional high-pass, low-pass, hum reduction, hiss reduction, speech presence, compression and de-clicking in Audio Tools. Presets include a targeted projector thump cut and a gentle music setting.
 - Preview filtered audio, export a filtered PCM WAV or process a replacement WAV during whole-video or range remux. Filters start off and apply to one target at a time.
 - Measure integrated loudness, loudness range and true peak with the current settings.
-- Added a [projector noise example](docs/edit.md#reduce-a-recurring-projector-thump) showing how to compare a cleaned WAV with a filtered preview before remuxing.
-
-### Fixes
-
-- Fixed a playback issue that could leave the player silent after **Return to original audio**. VCS now restores the audio track selected before the WAV preview.
 - Fixed the dark theme label for **Silence audio outside range**.
 
 ## v1.1.1

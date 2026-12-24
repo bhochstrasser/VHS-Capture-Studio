@@ -1,4 +1,4 @@
-[VHS Capture Studio v1.1.2](../README.md) · **Capture** · [Edit](edit.md) · [Export](export.md)
+[VHS Capture Studio v1.2.0](../README.md) · **Capture** · [Edit](edit.md) · [Export](export.md)
 
 # Capture your first tape
 

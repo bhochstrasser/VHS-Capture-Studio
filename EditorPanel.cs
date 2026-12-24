@@ -186,7 +186,7 @@ public partial class MainWindow
 
     private void DrawRange()
     {
-        if(!editing || movieFull || pointOut<=pointIn || length<=0)
+        if(audioToolsActive || !editing || movieFull || pointOut<=pointIn || length<=0)
         {SelectionBand.Visibility=Visibility.Collapsed;return;}
         double scale=SeekBar.ActualWidth/length;
         SelectionBand.Visibility=Visibility.Visible;

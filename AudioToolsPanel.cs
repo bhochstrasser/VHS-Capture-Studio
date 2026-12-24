@@ -25,6 +25,7 @@ public partial class MainWindow
     private void SetupAudioTools()
     {
         SetupCleanup();
+        SetupSections();
         ReplaceScope.ItemsSource=new[]{"Entire video","Current range (In to Out)"};
         ReplaceScope.SelectionChanged+=(_,_)=>{
             StopWave();
@@ -47,7 +48,10 @@ public partial class MainWindow
 
     private void SelectToolPage(bool sound)
     {
-        audioToolsActive=sound;
+        reviewUntil=null;audioToolsActive=sound;
+        HistoryButtons();DrawRange();
+        DrawSections();
+        if(sound){LoadLevels();RefreshHits();}
         VideoEditView.Visibility=sound?Visibility.Collapsed:Visibility.Visible;
         AudioToolView.Visibility=sound?Visibility.Visible:Visibility.Collapsed;
         VideoTab.Style=(Style)FindResource(sound?(object)typeof(Button):"Primary");
@@ -56,6 +60,7 @@ public partial class MainWindow
 
     private void ResetAudioTools()
     {
+        ClearSections();
         trackRead?.Cancel();
         trackRead=null;
         StopWave();
@@ -71,7 +76,8 @@ public partial class MainWindow
         MuteOutside.IsChecked=false;
         WaveOffset.Text="0";
         SourceTrack.Text=ReplacementTrack.Text=ToolMessage.Text="";
-        OpenAudioFolder.Visibility=Visibility.Collapsed;
+        OpenSectionOutput.Visibility=OpenAudioFolder.Visibility=Visibility.Collapsed;
+        OpenSectionOutput.Tag=null;
         soundFolder=null;
     }
 
@@ -119,6 +125,7 @@ public partial class MainWindow
             else
             {
                 sourceSound=info;
+                LoadSections();
                 SourceTrack.Text=(info.Codec==""?"No original audio":info.Description+
                     $" · offset {info.Offset:+0;-0;0} ms")+$"\nVideo · {Transport.Clock(VideoDuration)}";
                 WaveOffset.Text=DefaultOffset.ToString();
@@ -270,7 +277,7 @@ public partial class MainWindow
         try
         {
             var start=new ProcessStartInfo(prefs.MpvPath){UseShellExecute=false,CreateNoWindow=true};
-            foreach(string arg in new[]{"--no-config","--force-window=yes","--no-resume-playback","--volume="+prefs.PlayerVolume,
+            foreach(string arg in new[]{"--no-config","--deinterlace=yes","--force-window=yes","--no-resume-playback","--volume="+prefs.PlayerVolume,
                 prefs.PlayerMuted?"--mute=yes":"--mute=no","--",path})start.ArgumentList.Add(arg);
             using var process=Process.Start(start)??throw new IOException("Cannot open mpv.");
             await process.WaitForExitAsync();
@@ -284,14 +291,15 @@ public partial class MainWindow
     {
         if(exporting!=null || movieClip is not Clip clip || !movieReady || sourceSound==null)return;
         bool sourcePreview=sender==ListenSource, saveClean=sender==SaveClean, measure=sender==MeasureClean;
-        bool preview=sender==AuditionWave || sourcePreview;
+        bool sections=sender==SectionPreview || sender==SectionWav || sender==SectionMux;
+        bool preview=sender==SectionPreview || sender==AuditionWave || sourcePreview;
         bool useFile=saveClean || (measure && OnReplacement);
         if(useFile && (waveFile==null || replacementSound==null))return;
-        var action=(sender==ExtractWave || saveClean || measure || sourcePreview)?AudioAction.Extract:(sender==TestWave || preview)?AudioAction.Test:AudioAction.Remux;
-        bool wav=action==AudioAction.Extract,range=wav && !useFile && WavScope.SelectedIndex==1;
+        var action=(sender==SectionWav || sender==ExtractWave || saveClean || measure || sourcePreview)?AudioAction.Extract:(sender==TestWave || preview)?AudioAction.Test:AudioAction.Remux;
+        bool wav=action==AudioAction.Extract,range=!sections && wav && !useFile && WavScope.SelectedIndex==1;
         AudioCleanup settings=CleanupSettings;
         bool useFilters=measure || saveClean || (wav ? !OnReplacement : OnReplacement);
-        AudioCleanup? filters=useFilters && settings.Active ? settings : null;
+        AudioCleanup? filters=!sections && useFilters && settings.Active ? settings : null;
         double from=range?pointIn:action==AudioAction.Test?position:0;
         double to=useFile?replacementSound!.Duration:range?pointOut:VideoDuration;
         if(sourcePreview)
@@ -300,33 +308,66 @@ public partial class MainWindow
             to=Math.Min(to,from+30);
             range=true;
         }
-        AudioPatch? patch=!wav && ReplaceRange?new(pointIn,RangeEnd,MuteOutside.IsChecked==true):null;
+        AudioPatch? patch=!sections && !wav && ReplaceRange?new(pointIn,RangeEnd,MuteOutside.IsChecked==true):null;
         if(patch!=null && action==AudioAction.Test && (position<patch.In || position>=patch.Out))
             from=Math.Max(0,patch.In-2);
         double target=patch==null?to:patch.Out-patch.In;
         if(to<=from){ToolMessage.Text="Move the playhead before the end or check the range.";return;}
         int ms=0;
-        if(!wav && (waveFile==null || replacementSound==null || !int.TryParse(WaveOffset.Text,out ms)))return;
+        Clip sectionInput=clip;
+        var plan=sectionPlan;
+        var global=globalSound;
+        var levels=recordingLook;
+        string interpreter=audioPython;
+        if(sections)
+        {
+            if((MasterGain.Value!=levels.Gain || MasterMap.SelectedIndex!=(int)levels.Mapping || (MasterLimit.IsChecked==true)!=levels.Limiter)){SectionNote.Text="Apply recording levels before preview or export.";return;}
+            if(DirtyAudio() && MessageBox.Show(this,"Unsaved section changes will be excluded. Continue with saved settings?","Audio",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            if(GlobalPreset.SelectedIndex!=(global==null?0:Array.IndexOf(SoundSection.Keys,global.Mode)+1))
+            { SectionNote.Text="Click Apply to save the global preset first.";return; }
+            if(trackRead!=null || wavePending || sectionLocked)
+            { SectionNote.Text="Audio or saved sections are unavailable. Check source audio and section status.";return; }
+            if(global==null && levels.Audio()=="" && !Array.Exists(plan,a=>a.Enabled))
+            { SectionNote.Text="Apply a global preset or recording levels, or save an enabled audio section.";return; }
+            ms=sourceSound.Offset;
+            if(SectionBase.SelectedIndex==1)
+            {
+                if(ReplaceRange || waveFile==null || replacementSound==null || !int.TryParse(WaveOffset.Text,out ms) || Math.Abs((long)ms)>60000)
+                { SectionNote.Text="Choose Entire video and a matching WAV with a valid offset below.";return; }
+                if(Math.Abs(replacementSound.Duration+ms/1000d-to)>.25)
+                { SectionNote.Text="The WAV must match the full video within 250 ms including offset.";return; }
+                sectionInput=waveFile;
+            }
+            if((global?.Python==true || Array.Exists(plan,a=>a.Enabled && a.Python)) && !File.Exists(interpreter))
+            { SectionNote.Text="Open Python setup and choose an interpreter.";return; }
+            SectionNote.Text="Using saved sections, presets and recording levels.";
+        }
+        if(!sections && !wav && (waveFile==null || replacementSound==null || !int.TryParse(WaveOffset.Text,out ms)))return;
         StopWave();
         PauseMovie(true);
         using var job=new CancellationTokenSource();
         try
         {
-            if(!wav && Math.Abs(replacementSound!.Duration+ms/1000d-target)>.25 &&
+            if(!sections && !wav && Math.Abs(replacementSound!.Duration+ms/1000d-target)>.25 &&
                 MessageBox.Show(this,WaveDifference.Text+".\nThe WAV should cover "+(patch==null?"the entire video":"the current range")+". Continue?",
                     "Check replacement length",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             string folder=soundFolder??prefs.ExportFolder();
-            string suffix=filters!=null && wav?(range?"-range-filtered.wav":"-filtered.wav"):wav?(range?"-range.wav":"-audio.wav"):action==AudioAction.Test?"-sync-test.mkv":"-restored.mkv";
+            string suffix=sections && wav?"-restored.wav":filters!=null && wav?(range?"-range-filtered.wav":"-filtered.wav"):wav?(range?"-range.wav":"-audio.wav"):action==AudioAction.Test?"-sync-test.mkv":"-restored.mkv";
             var save=new SaveFileDialog{Title=wav?"Save PCM WAV":"Save new MKV",DefaultExt=wav?".wav":".mkv",
                 Filter=wav?"Wave audio|*.wav":"Matroska video|*.mkv",FileName=Path.GetFileNameWithoutExtension(clip.Name)+suffix,
                 OverwritePrompt=false,InitialDirectory=Directory.Exists(folder)?folder:Path.GetDirectoryName(clip.FullPath)!};
             if(!measure && !preview && save.ShowDialog(this)!=true)return;
             string dest=preview || measure?Path.Combine(Path.GetTempPath(),"VCS-preview-"+Guid.NewGuid().ToString("N")+(wav?".wav":".mkv")):save.FileName;
             if(RangeExport.MatchesSource(dest,clip.FullPath) || waveFile!=null && RangeExport.MatchesSource(dest,waveFile.FullPath))
-                throw new IOException("Choose a new output path. Both inputs are protected.");
+            {
+                MessageBox.Show(this,"This file is being used as an input and cannot be overwritten.\n\n"+dest+
+                    "\n\nChoose a different output filename or folder.","Protected input file",MessageBoxButton.OK,MessageBoxImage.Warning);
+                return;
+            }
             ReplaceConsent? consent=null;
             if(File.Exists(dest))
             {
+                if(sections && (wav || preview))throw new IOException("Choose a new filename for restored sections.");
                 consent=ReplaceConsent.Read(dest);
                 if(MessageBox.Show(this,"Replace "+dest+" after verification?","Replace output",MessageBoxButton.YesNo,
                     MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
@@ -336,7 +377,7 @@ public partial class MainWindow
             exporting=job;
             TopBar.IsEnabled=PlayerHeader.IsEnabled=TransportPanel.IsEnabled=EditorTabs.IsEnabled=AudioActions.IsEnabled=false;
             ExportFooter.Visibility=Visibility.Visible;
-            OpenAudioFolder.Visibility=Visibility.Collapsed;
+            OpenSectionOutput.Visibility=OpenAudioFolder.Visibility=Visibility.Collapsed;
             CancelExport.IsEnabled=true;
             ExportFile.Text=measure?"Loudness analysis":Path.GetFileName(dest);
             ExportElapsed.Text=ToolMessage.Text="";
@@ -355,7 +396,9 @@ public partial class MainWindow
                     (settings.Active?" · filtered":" · original")+"\n"+reading;
                 return;
             }
-            await Task.Run(()=>writer.AudioFile(action,clip,music,dest,from,to,ms,consent,progress.Report,job.Token,range,patch,filters));
+            if(sections)
+                await Task.Run(()=>writer.Sections(clip,sectionInput,plan,interpreter,action,dest,from,to,ms,progress.Report,job.Token,global,levels,consent));
+            else await Task.Run(()=>writer.AudioFile(action,clip,music,dest,from,to,ms,consent,progress.Report,job.Token,range,patch,filters));
             if(preview)
             {
                 ToolMessage.Text="Opening preview in mpv…";
@@ -365,6 +408,11 @@ public partial class MainWindow
             soundFolder=Path.GetDirectoryName(dest);
             ToolMessage.Text="Verified and saved · "+ElapsedClock(watch.Elapsed.TotalSeconds)+"\n"+dest;
             OpenAudioFolder.Visibility=Visibility.Visible;
+            if(sections && !wav)
+            {
+                OpenSectionOutput.Tag=dest;
+                OpenSectionOutput.Visibility=Visibility.Visible;
+            }
             if(string.Equals(CurrentPath,soundFolder,StringComparison.OrdinalIgnoreCase))_=Scan();
         }
         catch(OperationCanceledException){ToolMessage.Text="Canceled. No output published.";}

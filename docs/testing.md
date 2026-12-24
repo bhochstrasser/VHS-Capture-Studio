@@ -1,14 +1,14 @@
-[VHS Capture Studio v1.1.2](../README.md) · [Release notes](../CHANGELOG.md)
+[VHS Capture Studio v1.2.0](../README.md) · [Release notes](../CHANGELOG.md)
 
 # Build and test on Windows
 
 Use the .NET 11 SDK, the Visual Studio .NET desktop development workload, and Inno Setup 6.3 or later. Keep FFmpeg, FFprobe and mpv installed separately.
 
-1. Open `VHSStudio.sln` and rebuild **Release**. Check for **v1.1.2** in the header and **About VCS** in both themes.
+1. Open `VHSStudio.sln` and rebuild **Release**. Check for **v1.2.0** in the header and **About VCS** in both themes.
 2. Run a short capture test or open an existing FFV1 recording with known field order. Check the dimensions, audio and field order in **Recording info**.
 3. Export a short scene with fast movement using **Auto**. For 29.97 fps interlaced NTSC, expect 59.94 fps progressive output. Listen for sync and check for uneven motion, particularly around joins.
 4. Export a lossless trim to a separate folder. Confirm that the original stays intact and that existing settings and saved ranges survive reopening.
-5. Close VCS and run `Build-Installer.cmd`. Install `bin\Installer\VCS-1.1.2-win-x64-SelfContained-Setup.exe`. Check that the app launches, the [MIT license](../LICENSE) is beside the executable and the installed version can play a recording.
+5. Close VCS and run `Build-Installer.cmd`. Install `bin\Installer\VCS-1.2.0-win-x64-SelfContained-Setup.exe`. Check that the app launches, the [MIT license](../LICENSE) is beside the executable and the installed version can play a recording.
 
 ## Workspace selection after Back
 
@@ -41,7 +41,7 @@ Set `VCS_TEST_FFMPEG` to the full path to ffmpeg.exe with ffprobe.exe beside it,
 
 ## Clipping scan walkthrough
 
-1. Open a stereo FFV1 capture. Scan the recording in Restoration. Check playback, scrubbing and resizing during the scan. Check both themes.
+1. Open a stereo FFV1 capture. Scan the recording under Audio Tools → Audio analysis · clipping. Check playback, scrubbing and resizing during the scan. Check both themes.
 2. Compare the full-scale totals to the same untrimmed capture's statistics. Confirm that playback gain, channel mapping and peak limiting leave scan results unchanged.
 3. Mark a smaller interval around one event. Open This range with inherited settings and scan. Confirm marks stay aligned to the recording timeline. Check the selected interval in the summary.
 4. Clear the marks, cancel a long scan and close the editor during another scan. Reopen a different recording and check that no old marks return.
@@ -70,10 +70,18 @@ Set `VCS_TEST_FFMPEG` to the full path to ffmpeg.exe with ffprobe.exe beside it,
 - Verify the digest of the installer from the repository root before attaching it. The command below should return `True`.
 
 ```powershell
-$setup = 'bin\Installer\VCS-1.1.2-win-x64-SelfContained-Setup.exe'
+$setup = 'bin\Installer\VCS-1.2.0-win-x64-SelfContained-Setup.exe'
 $expected = (Get-Content -LiteralPath "$setup.sha256.txt" -Raw).Trim()
 $actual = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash
 $expected -eq "$actual  $(Split-Path -Leaf $setup)"
 ```
 
 - Attach the setup program and its matching `.exe.sha256.txt` file to the same release. Keep private captures, logs and local settings out of the source tree.
+
+
+## Audio Tools regression checks
+
+1. Open a one-sided recording. Copy the clear channel to both, apply and preview with the panels collapsed. Compare meters and reopen to check persistence.
+2. Scan a recording with known gaps. Toggle the saved range filter, check the count and markers, then accept multiple hits. Undo and redo once each. Rescan and verify covered silence is excluded.
+3. Apply a custom FFmpeg global preset. Add a bypass interval and a two-filter override. Check duplicate prevention, reorder, save, then listen across each boundary in a remux.
+4. Use a disposable output. Decline replacement, then approve it and check the verified output. Reopen it as input and confirm that targeting itself produces an OK-only warning.

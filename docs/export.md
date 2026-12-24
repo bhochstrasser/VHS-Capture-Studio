@@ -1,8 +1,10 @@
-[VHS Capture Studio v1.1.2](../README.md) · [Capture](capture.md) · [Edit](edit.md) · **Export**
+[VHS Capture Studio v1.2.0](../README.md) · [Capture](capture.md) · [Edit](edit.md) · **Export**
 
 # Export and verify
 
 Start by deciding what the finished file should contain. Steps 10 and 11 describe two alternative formats. You can make either copy directly from the master.
+
+For saved audio sections, [remux the restored soundtrack](audio.md#preview-and-save) and open the new MKV before exporting video ranges.
 
 ## 10. Keep a lossless trim
 
@@ -28,7 +30,7 @@ Choose **AV1 MP4 · NVIDIA / AAC** on a compatible system, or select the CPU opt
 
 ### Set MP4 fades
 
-![MP4 finishing and Join checked ranges with separate fade controls and a choice of Fade to black or Cross fade](../Screenshots/16-VCS-MP4-Transitions.png)
+![MP4 finishing and Join checked ranges with separate fade controls and a choice of Fade to black or Cross fade](../Screenshots/16-VCS-MP4-Transitions.webp)
 
 *Three checked ranges create two transitions. Here each transition lasts two seconds, with one-second fades at the beginning and end of the joined movie.*
 

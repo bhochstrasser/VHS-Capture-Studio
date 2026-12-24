@@ -6,8 +6,8 @@
     <UseWPF>true</UseWPF>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Nullable>enable</Nullable>
-    <Version>1.1.2</Version>
-    <FileVersion>1.1.2.0</FileVersion>
+    <Version>1.2.0</Version>
+    <FileVersion>1.2.0.0</FileVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Authors>Bryan Hochstrasser</Authors>
     <Copyright>Copyright (c) 2026 Bryan Hochstrasser</Copyright>
@@ -16,6 +16,8 @@
     <AssemblyName>VHS Capture Studio</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <None Update="AudioWorker.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="StaticWorker.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup><Compile Remove="Tests/**/*.cs" /></ItemGroup>
