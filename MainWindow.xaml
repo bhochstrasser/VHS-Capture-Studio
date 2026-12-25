@@ -442,13 +442,7 @@
            <UniformGrid Rows="1"><Button x:Name="SaveSound" Content="Save new" Tag="Add" Click="SectionCommand" Padding="3,6" Margin="1"/><Button x:Name="UpdateSound" Content="Update" Tag="Update" Click="SectionCommand" Padding="3,6" Margin="1"/><Button Content="Remove" Tag="Remove" Click="SectionCommand" Padding="3,6" Margin="1"/></UniformGrid>
            <UniformGrid Rows="1"><Button Content="Undo" Tag="Undo" Click="SectionCommand" Padding="3,6" Margin="1"/><Button Content="Redo" Tag="Redo" Click="SectionCommand" Padding="3,6" Margin="1"/></UniformGrid>
 
-           <Expander Header="Python setup" Foreground="{DynamicResource Ink}" Margin="0,5">
-            <StackPanel x:Name="PythonSetup">
-             <TextBlock x:Name="PythonStatus" TextWrapping="Wrap" FontSize="12"/>
-             <UniformGrid Rows="1"><Button Content="Check" Tag="Check" Click="SectionCommand" Padding="3,6" Margin="1"/><Button Content="Browse…" Tag="Browse…" Click="SectionCommand" Padding="3,6" Margin="1"/><Button Content="Get Python" Tag="Get Python" Click="SectionCommand" Padding="3,6" Margin="1"/></UniformGrid>
-             <UniformGrid Rows="1"><Button Content="Set up NumPy and SciPy…" Tag="Set up NumPy and SciPy…" Click="SectionCommand" Padding="3,6" Margin="1"/></UniformGrid>
-            </StackPanel>
-           </Expander>
+           <TextBlock Text="Manage Python and audio libraries in Settings → Python setup." Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,6"/>
           </StackPanel>
          </Expander>
          <Expander x:Name="CleanupBox" Header="Audio restoration · FFmpeg" Foreground="{DynamicResource Ink}" Margin="0,0,0,8">
@@ -957,13 +951,16 @@
      <Border CornerRadius="10" Background="{DynamicResource Surface}" Padding="18,14" Margin="0,0,0,14">
       <DockPanel>
        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
-        <Button x:Name="AutoTools" Click="ResetTools" Margin="0,0,8,0" ToolTip="Use the application directory or PATH">Auto-detect</Button>
+        <Button x:Name="AutoTools" Click="ResetTools" Margin="0,0,8,0" ToolTip="Prefer bundled FFmpeg, then search application folders and PATH">Auto-detect</Button>
         <Button x:Name="BinFolder" Click="PickTools" ToolTip="Select the folder containing ffmpeg.exe and ffprobe.exe">Choose bin folder</Button>
        </StackPanel>
        <StackPanel>
         <TextBlock x:Name="ToolSource" Style="{StaticResource Label}" TextTrimming="CharacterEllipsis"/>
         <Grid Margin="0,6,0,0">
          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+         <TextBlock x:Name="EncoderPath" Grid.Row="1" TextWrapping="Wrap" Margin="0,3,8,0"/>
+         <TextBlock x:Name="ProbePath" Grid.Row="1" Grid.Column="1" TextWrapping="Wrap" Margin="0,3,0,0"/>
          <TextBlock x:Name="Encoder" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Margin="0,0,8,0"/>
          <TextBlock x:Name="Probe" Grid.Column="1" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
         </Grid>
@@ -979,6 +976,19 @@
         <TextBlock x:Name="MpvPathLabel" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
        </StackPanel>
       </DockPanel>
+     </Border>
+     <Border CornerRadius="10" Background="{DynamicResource Surface}" Padding="18,12" Margin="0,0,0,14">
+      <StackPanel x:Name="PythonSetup">
+       <TextBlock Text="PYTHON SETUP · AUDIO RESTORATION AND STATIC DETECTION" Style="{StaticResource Label}" TextWrapping="Wrap"/>
+       <TextBlock x:Name="PythonStatus" TextWrapping="Wrap" Margin="0,4"/>
+       <WrapPanel>
+        <Button x:Name="BundledPythonButton" Content="Use bundled Python" Tag="Use bundled Python" Click="SectionCommand" Margin="0,3,8,0"/>
+        <Button Content="Check" Tag="Check" Click="SectionCommand" Margin="0,3,8,0"/>
+        <Button Content="Browse…" Tag="Browse…" Click="SectionCommand" Margin="0,3,8,0"/>
+        <Button Content="Get Python" Tag="Get Python" Click="SectionCommand" Margin="0,3,8,0"/>
+        <Button x:Name="PythonPackages" Content="Set up NumPy and SciPy…" Tag="Set up NumPy and SciPy…" Click="SectionCommand" Margin="0,3,8,0"/>
+       </WrapPanel>
+      </StackPanel>
      </Border>
      <Grid>
       <Grid.ColumnDefinitions><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>

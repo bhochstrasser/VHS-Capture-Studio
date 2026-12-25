@@ -339,7 +339,7 @@ public partial class MainWindow
                 sectionInput=waveFile;
             }
             if((global?.Python==true || Array.Exists(plan,a=>a.Enabled && a.Python)) && !File.Exists(interpreter))
-            { SectionNote.Text="Open Python setup and choose an interpreter.";return; }
+            { SectionNote.Text="Open Settings → Python setup and choose an interpreter.";return; }
             SectionNote.Text="Using saved sections, presets and recording levels.";
         }
         if(!sections && !wav && (waveFile==null || replacementSound==null || !int.TryParse(WaveOffset.Text,out ms)))return;

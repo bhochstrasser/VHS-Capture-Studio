@@ -20,7 +20,8 @@ public sealed class Preferences
         if (OutputFolder == null && Folder == Workspace.Folders.Length) Folder = 2;
     }
     public string? ToolFolder { get; set; }
-    public const string DefaultMpv = @"E:\mpv\mpv.exe";
+    private static string PackagedMpv => Path.Combine(AppContext.BaseDirectory,"Tools","mpv","mpv.exe");
+    public static string DefaultMpv => File.Exists(PackagedMpv) ? PackagedMpv : @"E:\mpv\mpv.exe";
     public string MpvPath { get; set; } = DefaultMpv;
     public int PlayerVolume { get; set; } = 80;
     public bool PlayerMuted { get; set; }
@@ -48,7 +49,7 @@ public sealed class Preferences
             if (p.OutputFolder != null && !Path.IsPathFullyQualified(p.OutputFolder))
                 p.OutputFolder = null;
             p.SetOutputFolder(p.OutputFolder);
-            if (string.IsNullOrWhiteSpace(p.MpvPath)) p.MpvPath = DefaultMpv;
+            if (string.IsNullOrWhiteSpace(p.MpvPath) || (!File.Exists(p.MpvPath) && File.Exists(PackagedMpv))) p.MpvPath = DefaultMpv;
             p.PlayerVolume = Math.Clamp(p.PlayerVolume, 0, 100);
             if (p.Folder < 0 || p.Folder >= Workspace.Folders.Length + (p.OutputFolder == null ? 0 : 1)) p.Folder = 0;
             if (!double.IsFinite(p.Width) || !double.IsFinite(p.Height) ||

@@ -1,4 +1,4 @@
-[VHS Capture Studio v1.2.0](../README.md) · **Capture** · [Edit](edit.md) · [Export](export.md)
+[VHS Capture Studio v1.2.1](../README.md) · **Capture** · [Edit](edit.md) · [Export](export.md)
 
 # Capture your first tape
 
@@ -15,7 +15,7 @@ To write exports to another drive, use **Choose…** beside **Output Folder**. T
 ## 2. Set up the capture device
 
 1. Connect the VCR to your capture device and connect the device to the PC. Open **Settings**. Use **Refresh devices** if necessary.
-2. Use **Auto-detect** or **Choose bin folder** to locate FFmpeg and FFprobe. Use **Choose mpv.exe** for embedded playback.
+2. Check the FFmpeg and FFprobe versions and paths in **Settings**. With the installer defaults, both executables are in `Tools\FFmpeg`. If you keep your own builds, use **Choose bin folder** and **Choose mpv.exe**.
 3. Under **DirectShow inputs**, select the video device and its matching audio input. Check that you selected the capture device's line input instead of a PC microphone.
 4. Select the video mode, display aspect ratio, and field order for your equipment. Save the profile so you can reuse it.
 

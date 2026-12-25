@@ -1,6 +1,6 @@
 # VHS Capture Studio
 
-**v1.2.0** · Windows x64 · [Installation](#installation) · [Release notes](CHANGELOG.md) · [MIT License](LICENSE)
+**v1.2.1** · Windows x64 · [Installation](#installation) · [Release notes](CHANGELOG.md) · [MIT License](LICENSE)
 
 **Capture faithfully. Restore carefully. Preserve permanently.**
 
@@ -12,7 +12,13 @@ VHS Capture Studio is a Windows application for digitizing VHS tapes. Record a l
 
 [Capture your first tape](docs/capture.md) · [Edit and restore](docs/edit.md) · [Export and verify](docs/export.md)
 
-## New in v1.2.0
+## New in v1.2.1
+
+**Internet access is required during installation and upgrades.** Setup downloads FFmpeg Full, FFprobe and the standard x64 build of mpv directly from their publishers. It verifies both archives before installation. The .NET runtime, Python, NumPy and SciPy are included in the installer. Local capture, playback and restoration work offline after setup. Open **Settings** to see exactly which copies VCS uses. Capture hardware still needs its own driver.
+
+![Settings showing the bundled media tools and Python environment under Program Files](Screenshots/26-Bundled-Dependencies.png)
+
+## Audio restoration in v1.2.0
 
 A single tape can hold a quiet conversation, a wedding toast through a loud PA and a burst of static between them. **Audio Tools** lets you give each passage its own treatment while keeping the original capture intact.
 
@@ -40,11 +46,23 @@ Imagine a tape with two basketball games and a few minutes of static between the
 
 ## Installation
 
-1. Open the [v1.2.0 release](https://github.com/bhochstrasser/VHS-Capture-Studio/releases/tag/v1.2.0) and download `VCS-1.2.0-win-x64-SelfContained-Setup.exe` under **Assets**. The source archives are for developers.
-2. Close any running copy of VHS Capture Studio and run the installer. The setup includes the .NET desktop runtime.
-3. Install your capture device drivers and obtain [FFmpeg and FFprobe](https://ffmpeg.org/download.html) and [mpv](https://mpv.io/installation/) separately. Open **Settings** to select the FFmpeg bin folder and `mpv.exe`.
-4. For static scanning and Python restoration presets, install Python with NumPy and SciPy separately. See [Audio Tools setup](docs/audio.md#choose-a-workflow).
-5. Choose a workspace and [run a 30-second test](docs/capture.md#3-run-a-30-second-test) before recording a full tape.
+1. Download `VCS-1.2.1-win-x64-Online-Setup.exe` from the [v1.2.1 release](https://github.com/bhochstrasser/VHS-Capture-Studio/releases/tag/v1.2.1). Choose the installer under **Assets**.
+2. Close VCS and run the installer. Allow Setup to connect to Gyan and GitHub. Keep about 2 GB free for temporary files. If a download fails, check your connection and choose **Retry**. If a checksum error persists, stop and check for an updated installer.
+3. If you're capturing from a VCR, install the driver for your capture device. You can open an existing recording without capture hardware.
+4. Choose a workspace and [run a 30-second test](docs/capture.md#3-run-a-30-second-test) before recording a full tape.
+
+**Upgrading?** VCS can keep your saved paths. To switch to the installed copies, open **Settings** and select **Auto-detect** for FFmpeg and FFprobe, **Reset path** for mpv and [**Use bundled Python**](docs/audio.md#choose-a-workflow). Check the paths shown under each tool.
+
+<details>
+<summary>What does Setup install?</summary>
+
+![VHS Capture Studio 1.2.1 installer downloading FFmpeg 9.1 Full from Gyan before archive verification](Screenshots/29-Setup-Installer-ffmpeg.png)
+
+In the default installation, open `C:\Program Files\VHS Capture Studio\Tools` to see the three tool folders and `manifest.json`, which records Python package and runtime hashes. See [third-party notices](THIRD-PARTY-NOTICES.md) for software sources.
+
+![Installed FFmpeg, mpv and Python folders alongside the bundle manifest](Screenshots/28-Installed-Tools.png)
+
+</details>
 
 ## Before you start
 
@@ -54,11 +72,15 @@ Imagine a tape with two basketball games and a few minutes of static between the
 
 ### Build from source
 
-Open `VHSStudio.sln` on Windows with the .NET 11 SDK and WPF development tools installed. Build **Release** and run the application. To make a self-contained Windows installer, install Inno Setup, close the running app, and run `Build-Installer.cmd`. Look in `bin\Installer` for the setup program and its SHA-256 checksum.
+Open `VHSStudio.sln` on Windows with the .NET 11 SDK and WPF development tools installed. A Visual Studio run uses the tools available on your development machine.
+
+To create the online installer, install Python 3.10 or later and Inno Setup 7.1.1 on the build PC. Close VCS and run `Build-Installer.cmd`. The first build downloads and verifies the embedded Python runtime and scientific packages. Subsequent builds reuse the verified cache. Setup obtains the media tools at installation time using the URLs and archive hashes in `VCS.iss`.
+
+Look in `bin\Installer` for the online installer and its SHA-256 checksum.
 
 ## Illustrated guide
 
-The guide follows a short basketball recording from live input to a verified AV1 export. Screenshots 01–14 show v0.9.8. Some controls vary by version. In v1.2.0, the editor opens on **Video Editing**. Select **Audio Tools** to [restore a soundtrack](docs/audio.md). Screenshots 19–25 show v1.2.0.
+The guide follows a short basketball recording from live input to a verified AV1 export. Open **Audio Tools** in the editor to [restore a soundtrack](docs/audio.md). The capture settings and installation screenshots show v1.2.1. Earlier walkthroughs show v0.9.8 and v1.2.0, so some controls may look different.
 
 1. [Set up a workspace, test the signal, and record with a timer](docs/capture.md)
 2. [Mark ranges and adjust the sound of one scene](docs/edit.md)
@@ -74,4 +96,4 @@ Designed and tested by Bryan Hochstrasser. Developed with coding assistance from
 
 VHS Capture Studio is distributed under the [MIT License](LICENSE). Copyright © 2026 Bryan Hochstrasser.
 
-The .NET runtime and external tools such as FFmpeg, FFprobe and mpv retain their own licenses.
+The .NET runtime and bundled third-party tools and libraries retain their own licenses.

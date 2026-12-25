@@ -16,7 +16,11 @@ Open a recording and choose **Edit → Audio Tools**. For a first pass, pick one
 | Adjust individual frequencies | [FFmpeg controls](#use-custom-ffmpeg-settings) |
 | Use a separate audio editor | [Extract and replace a WAV](edit.md#replace-the-whole-soundtrack) |
 
-**Setup for scanning and presets.** Install [Python for Windows](https://www.python.org/downloads/windows/). Expand **Audio sections → Python setup**. Choose **Browse** if needed to select the interpreter, then **Check**. If packages are missing, use **Set up NumPy and SciPy** and check again. Look for the interpreter and package versions. Mapping, clipping analysis and FFmpeg-only processing work without Python.
+**Setup for scanning and presets.** Open **Settings → Python setup** and click **Check**. Look for **Ready** with versions for Python, NumPy and SciPy. To switch from a previous installation, click **Use bundled Python**. The path should end in `Tools\Python\python.exe`.
+
+![Python setup showing Ready, the three versions and the bundled interpreter path](../Screenshots/27-Python-Setup.png)
+
+To use your own interpreter, select **Browse…** and choose Python. If the packages are missing, use **Set up NumPy and SciPy…** to prepare a local environment.
 
 ## Correct the channels
 

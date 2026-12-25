@@ -1,4 +1,4 @@
-[VHS Capture Studio v1.2.0](../README.md) · [Capture](capture.md) · **Edit** · [Export](export.md)
+[VHS Capture Studio v1.2.1](../README.md) · [Capture](capture.md) · **Edit** · [Export](export.md)
 
 # Edit the recording
 

@@ -1,14 +1,36 @@
-[VHS Capture Studio v1.2.0](../README.md) · [Release notes](../CHANGELOG.md)
+[VHS Capture Studio v1.2.1](../README.md) · [Release notes](../CHANGELOG.md)
 
 # Build and test on Windows
 
-Use the .NET 11 SDK, the Visual Studio .NET desktop development workload, and Inno Setup 6.3 or later. Keep FFmpeg, FFprobe and mpv installed separately.
+Use the .NET 11 SDK, the Visual Studio .NET desktop development workload, and Inno Setup 7.1.1. See the [build prerequisites](../README.md#build-from-source).
 
-1. Open `VHSStudio.sln` and rebuild **Release**. Check for **v1.2.0** in the header and **About VCS** in both themes.
+1. Open `VHSStudio.sln` and rebuild **Release**. Check for **v1.2.1** in the header and **About VCS** in both themes.
 2. Run a short capture test or open an existing FFV1 recording with known field order. Check the dimensions, audio and field order in **Recording info**.
 3. Export a short scene with fast movement using **Auto**. For 29.97 fps interlaced NTSC, expect 59.94 fps progressive output. Listen for sync and check for uneven motion, particularly around joins.
 4. Export a lossless trim to a separate folder. Confirm that the original stays intact and that existing settings and saved ranges survive reopening.
-5. Close VCS and run `Build-Installer.cmd`. Install `bin\Installer\VCS-1.2.0-win-x64-SelfContained-Setup.exe`. Check that the app launches, the [MIT license](../LICENSE) is beside the executable and the installed version can play a recording.
+5. Close VCS and run `Build-Installer.cmd`. Install `bin\Installer\VCS-1.2.1-win-x64-Online-Setup.exe`. Check that the app launches, the [MIT license](../LICENSE) is beside the executable and the installed version can play a recording.
+
+## Verify the online installer
+
+- Start with a clean Windows x64 account or VM. Disconnect before clicking Install. Confirm the download fails clearly, reconnect and retry. Also test cancelling the download on a machine with an existing installation and verify it still launches.
+- For a private negative test, change one hex digit in a hash in a disposable copy of VCS.iss. Confirm Setup rejects the download before installing files. Discard the test installer and restore the original checksum.
+- Check the installed THIRD-PARTY-NOTICES.md, the runtime licenses and Tools/FFmpeg/LICENSE. Confirm the media tools under Program Files work after disconnecting from the internet.
+- In a fresh PowerShell session, verify the installed copies directly. Expect FFmpeg Full 9.1, libsvtav1, FFprobe 9.1 and mpv revision afd386480c (possibly abbreviated).
+
+```powershell
+$tools = Join-Path $env:ProgramFiles 'VHS Capture Studio\Tools'
+& "$tools\FFmpeg\ffmpeg.exe" -version
+& "$tools\FFmpeg\ffmpeg.exe" -hide_banner -encoders | Select-String libsvtav1
+& "$tools\FFmpeg\ffprobe.exe" -version
+& "$tools\mpv\mpv.exe" --no-config --version | Out-String
+```
+
+## Verify the installed tools
+
+- Install on a PC without developer tools. Before installing capture drivers, open Settings and verify all executable paths point inside the installed Tools folder. Confirm Python reports Ready.
+- Open a short local clip, play it, force an uncached static scan and preview a Python restoration preset. Export a short AV1 clip using software encoding to exercise `libsvtav1`.
+- Upgrade a workstation with saved external paths. Verify those choices survive. Switch to the bundled tools, restart VCS and check the paths again.
+- Install the capture driver and run a 30-second recording test. Check picture, sound and sync.
 
 ## Workspace selection after Back
 
@@ -70,7 +92,7 @@ Set `VCS_TEST_FFMPEG` to the full path to ffmpeg.exe with ffprobe.exe beside it,
 - Verify the digest of the installer from the repository root before attaching it. The command below should return `True`.
 
 ```powershell
-$setup = 'bin\Installer\VCS-1.2.0-win-x64-SelfContained-Setup.exe'
+$setup = 'bin\Installer\VCS-1.2.1-win-x64-Online-Setup.exe'
 $expected = (Get-Content -LiteralPath "$setup.sha256.txt" -Raw).Trim()
 $actual = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash
 $expected -eq "$actual  $(Split-Path -Leaf $setup)"

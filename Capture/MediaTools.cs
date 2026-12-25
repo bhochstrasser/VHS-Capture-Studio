@@ -20,7 +20,7 @@ public sealed class MediaTools(Action<string> log)
     public static string? Locate(string name, string? folder, string app, string path)
     {
         var dirs = folder != null ? new[] { folder } :
-            new[] { app, Path.Combine(app, "bin"), Path.Combine(app, "ffmpeg", "bin") }
+            new[] { Path.Combine(app,"Tools","FFmpeg"), app, Path.Combine(app, "bin"), Path.Combine(app, "ffmpeg", "bin") }
                 .Concat(path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries));
         foreach (string dir in dirs)
         {

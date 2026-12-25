@@ -159,7 +159,8 @@ public partial class MainWindow
                 VideoLabel.Text = "VIDEO DEVICE";
                 AudioLabel.Text = "AUDIO DEVICE";
                 ToolSource.Text = prefs.ToolFolder ?? "AUTOMATIC TOOL SEARCH";
-                ToolSource.ToolTip = prefs.ToolFolder ?? "Application folder, bin, ffmpeg\\bin, then PATH";
+                ToolSource.ToolTip = prefs.ToolFolder ?? "Bundled FFmpeg first, then application folders and PATH";
+                EncoderPath.Text = ProbePath.Text = "";
                 Encoder.ToolTip = Probe.ToolTip = null;
                 Encoder.Text = "FFmpeg   …";
                 Probe.Text = "FFprobe   …";
@@ -170,6 +171,8 @@ public partial class MainWindow
                 token.ThrowIfCancellationRequested();
                 ToolLabel(Encoder, encoder);
                 ToolLabel(Probe, probe);
+                EncoderPath.Text = encoder.File ?? "ffmpeg.exe not found";
+                ProbePath.Text = probe.File ?? "ffprobe.exe not found";
                 probeReady = probe.Ready;
                 probePath = probe.Ready ? probe.File : null;
                 if (!encoder.Ready)

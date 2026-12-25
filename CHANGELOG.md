@@ -1,5 +1,10 @@
 # VHS Capture Studio release notes
 
+## v1.2.1
+
+- Added a Windows x64 online installer. Setup downloads and verifies FFmpeg Full, FFprobe and standard x64 mpv. Python, NumPy and SciPy ship with the .NET runtime. Internet access is required during setup.
+- Moved Python setup into Settings and added the resolved paths for FFmpeg and FFprobe. Existing users can keep their own tools or switch to the bundled copies.
+
 ## v1.2.0
 
 ### Added

@@ -177,7 +177,7 @@ public partial class MainWindow
     {
         if(noiseJob!=null){noiseJob.Cancel();return;}
         if(sectionLocked || sourceSound==null || movieClip is not Clip clip){StaticStatus.Text="Wait for source audio.";return;}
-        if(!File.Exists(audioPython)){ConfigurePython("Check");StaticStatus.Text="Check Python setup, then scan again.";return;}
+        if(!File.Exists(audioPython)){ConfigurePython("Check");StaticStatus.Text="Check Settings → Python setup, then scan again.";return;}
         using var job=new CancellationTokenSource();
         noiseJob=job;FindStatic.Content="Cancel static scan";StaticStatus.Text="Reading original audio…";
         try
@@ -206,7 +206,7 @@ public partial class MainWindow
             string error=await errors;
             if(noiseJob!=job)return;
             if(job.IsCancellationRequested){StaticStatus.Text="Canceled.";return;}
-            if(proc.ExitCode!=0){App.Log(error);throw new IOException("Scan failed. Check Python setup and logs.");}
+            if(proc.ExitCode!=0){App.Log(error);throw new IOException("Scan failed. Check Settings → Python setup and logs.");}
             Edits.CheckSource(clip);
             scanOrigin=cached?"cached":"scanned";
             StaticStatus.Text="";

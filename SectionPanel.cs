@@ -47,6 +47,7 @@ public partial class MainWindow
     }
     private readonly Stack<AudioPlan> audioUndo=new(),audioRedo=new();
     private bool sectionLocked=true;
+    private static string PrivatePython=>Path.Combine(AppContext.BaseDirectory,"Tools","Python","python.exe");
     private string audioPython="";
     private static string PythonChoice=>Path.Combine(App.Home,"audio-python.txt");
     private static string PythonEnv=>Path.Combine(App.Home,"AudioEnv");
@@ -80,6 +81,9 @@ public partial class MainWindow
         }
         SectionMode.SelectionChanged+=(_,_)=>State();
         SectionPolicy.SelectionChanged+=(_,_)=>State();
+        PythonSetup.IsVisibleChanged+=(_,_)=>{
+            if(PythonSetup.IsVisible && !pythonChecked && PythonSetup.IsEnabled)ConfigurePython("Check");
+        };
         SectionsBox.Expanded+=(sender,args)=>{if(!pythonChecked && PythonSetup.IsEnabled && ReferenceEquals(args.OriginalSource,SectionsBox))ConfigurePython("Check");};
         SectionStrip.SizeChanged+=(_,_)=>DrawSections();
         // WPF focuses and scrolls partially visible rows on mouse down.
@@ -100,7 +104,8 @@ public partial class MainWindow
             string path=Environment.GetEnvironmentVariable("PATH")??"";
             string? Find(string name)=>MediaTools.Locate(name,null,AppContext.BaseDirectory,path);
             string saved=File.Exists(PythonChoice)?File.ReadAllText(PythonChoice):"";
-            audioPython=File.Exists(saved)?saved:Find("py")??Find("python")??"";
+            BundledPythonButton.Visibility=File.Exists(PrivatePython)?Visibility.Visible:Visibility.Collapsed;
+            audioPython=File.Exists(saved)?saved:File.Exists(PrivatePython)?PrivatePython:Find("py")??Find("python")??"";
             PythonStatus.Text=audioPython==""?"Choose Python or download it first.":audioPython;
         }
         catch(Exception e){PythonStatus.Text=e.Message;}
@@ -188,7 +193,7 @@ public partial class MainWindow
     {
         string cmd=(string)((Button)sender).Tag;
         if(exporting!=null)return;
-        if(cmd is "Browse…" or "Check" or "Get Python" or "Set up NumPy and SciPy…"){ConfigurePython(cmd);return;}
+        if(cmd is "Use bundled Python" or "Browse…" or "Check" or "Get Python" or "Set up NumPy and SciPy…"){ConfigurePython(cmd);return;}
         if(sectionLocked || movieClip==null)return;
         try
         {
@@ -293,11 +298,16 @@ public partial class MainWindow
 
     private async void ConfigurePython(string cmd)
     {
+        if(!PythonSetup.IsEnabled)return;
         PythonSetup.IsEnabled=false;
         try
         {
             if(cmd=="Get Python"){Process.Start(new ProcessStartInfo("https://www.python.org/downloads/windows/"){UseShellExecute=true});return;}
-            string exe=audioPython;
+            string exe=cmd=="Use bundled Python"?PrivatePython:audioPython;
+            if(cmd=="Set up NumPy and SciPy…" && string.Equals(exe,PrivatePython,StringComparison.OrdinalIgnoreCase))
+            {
+                cmd="Check";
+            }
             if(cmd=="Browse…")
             {
                 var pick=new OpenFileDialog{Filter="Python|python.exe;py.exe",Title="Choose Python"};
@@ -336,6 +346,7 @@ public partial class MainWindow
             var paths=new List<string>{exe};
             if(cmd=="Check")
             {
+                paths.Add(PrivatePython);
                 paths.Add(Path.Combine(PythonEnv,"Scripts","python.exe"));
                 foreach(string folder in (Environment.GetEnvironmentVariable("PATH")??"").Split(Path.PathSeparator))
                 {
@@ -379,6 +390,11 @@ public partial class MainWindow
             PythonStatus.Text="No compatible Python found. Browse or set up packages.\n"+audioPython;
         }
         catch(Exception ex){PythonStatus.Text=ex.Message;}
-        finally{PythonSetup.IsEnabled=true;}
+        finally
+        {
+            PythonPackages.Visibility=string.Equals(audioPython,PrivatePython,StringComparison.OrdinalIgnoreCase)
+                ?Visibility.Collapsed:Visibility.Visible;
+            PythonSetup.IsEnabled=true;
+        }
     }
 }
