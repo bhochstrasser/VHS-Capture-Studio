@@ -48,6 +48,83 @@ internal static class AudioToolsChecks
         async Task<string> Hash(string file)=>await tools.Run(ff,["-v","error","-i",file,"-map","0:v:0","-c","copy","-f","hash","-"],default);
         string hash=await Hash(path);
         check(hash.Contains("SHA256=") && hash==await Hash(output),"Remux preserves video packet bytes");
+        var comparison=path+".ab.mkv";
+        var eq=EqProfile.Flat with{B1=new EqBand(true,440,-12,2)};
+        var compareLook=new Restoration(Mapping:AudioMapping.Right,Eq:eq,Gain:-3,Limiter:true);
+        var compareCleanup=new AudioCleanup(Noise:12,NoiseFloor:-45,NoiseSmooth:8);
+        string chain=AudioComparison.Chain(compareLook,compareCleanup,48000);
+        check(chain.IndexOf("pan=",StringComparison.Ordinal)<chain.IndexOf("equalizer=",StringComparison.Ordinal)&&
+              chain.IndexOf("equalizer=",StringComparison.Ordinal)<chain.IndexOf("afftdn=",StringComparison.Ordinal)&&
+              chain.IndexOf("afftdn=",StringComparison.Ordinal)<chain.IndexOf("volume=-3dB",StringComparison.Ordinal),
+              "Combined preview filter order");
+        check(AudioComparison.Chain(compareLook with{Mapping=AudioMapping.Silence},compareCleanup,48000)=="volume=0","Silence dominates complete preview");
+        var stored=compareLook with{Cleanup=compareCleanup};
+        var storedPath=Path.Combine(root,"complete-restoration.json");
+        Restoration.Save(storedPath,new(){{"Recording",stored}});
+        check(Restoration.Read(storedPath)["Recording"]==stored &&
+              stored.Audio(sampleRate:48000,includeCleanup:true)==chain &&
+              !stored.Audio(sampleRate:48000).Contains("afftdn="),"Saved cleanup round-trip and export/A-B parity; live playback excludes cleanup");
+        var range=new Cut("Cleanup test",0,4);
+        var custom=range with{Custom=stored with{Cleanup=null}};
+        var bypass=range with{Bypass=true};
+        check(range.Effective(stored).Cleanup==compareCleanup && custom.Effective(stored).Cleanup==null &&
+              bypass.Effective(stored).Cleanup==null,"Cleanup inheritance, custom Off and disabled restoration");
+        check(RangeExport.Arguments(path,range,OutputKind.Software,false,path+".mp4",stored,sampleRate:48000).Contains(chain) &&
+              !RangeExport.Arguments(path,range,OutputKind.Working,false,path+".lossless.mkv",stored,sampleRate:48000).Any(x=>x.Contains("afftdn=")),
+              "Restored MP4 has complete chain; lossless MKV excludes it");
+        string timed=path+".timed.mkv";
+        await tools.Run(ff,["-v","error","-f","lavfi","-i","sine=sample_rate=48000:duration=1.037",
+            "-af","asetpts=PTS+1488,"+compareCleanup.Chain(48000,preserveTimestamp:true),"-c:a","pcm_s16le",timed],default);
+        string pack=await tools.Run(probe,["-v","error","-select_streams","a:0","-show_entries","packet=pts_time","-of","csv=p=0",timed],default);
+        check(pack.TrimStart().StartsWith("0.031000"),"FFT delay compensation retains +31ms timestamp");
+        string timedRaw=path+".timed.pcm";
+        await tools.Run(ff,["-v","error","-i",timed,"-f","s16le",timedRaw],default);
+        check(new FileInfo(timedRaw).Length==49776*2,"FFT delay compensation preserves exact sample count");
+        await job.CompareAudio(source,comparison,1,2.5,compareLook,compareCleanup,_=>{},default);
+        byte[][] pair=new byte[2][];
+        for(int i=0;i<2;i++)
+        {
+            string dump=path+".ab"+i+".pcm";
+            await tools.Run(ff,["-v","error","-i",comparison,"-map","0:a:"+i,"-f","s16le",dump],default);
+            pair[i]=File.ReadAllBytes(dump);
+        }
+        check(pair[0].Length==72000*2 && pair[1].Length==72000*4 && pair[0].Any(x=>x!=0) && pair[1].Any(x=>x!=0),
+            "Same 1.5-second A/B sample interval, mono original and stereo mapped draft");
+        // Explicitly silent and inherited mapped/cleaned ranges must retain layout
+        // and timing when joined, including a mono source expanded to stereo.
+        string encoders=await tools.Run(ff,["-hide_banner","-encoders"],default);
+        if(encoders.Contains("libx264"))
+        {
+            foreach(bool mono in new[]{false,true})
+            {
+                string input=Path.Combine(root,"join-clean-source-"+mono+".mkv");
+                string tone=mono?"0.18*sin(2*PI*880*t)":"0.08*sin(2*PI*440*t)|0.18*sin(2*PI*880*t)+0.01*sin(2*PI*57*t)";
+                await tools.Run(ff,["-v","error","-f","lavfi","-i","testsrc2=s=144x96:r=25:d=3",
+                    "-f","lavfi","-i",$"aevalsrc={tone}:s=48000:d=3","-c:v","ffv1","-c:a","pcm_s16le",input],default);
+                var info=PlaybackInfo.Parse(await tools.Run(probe,["-v","quiet","-show_streams","-show_format","-of","json",input],default));
+                Restoration clean=new Restoration(Mapping:AudioMapping.Right);
+                Cut[] edits=[new Cut("Silent",0,1){Custom=stored with{Mapping=AudioMapping.Silence}},
+                    new Cut("Restored",1,3){Custom=clean.AsRangeOverride() with{Eq=eq,Cleanup=compareCleanup}}];
+                var args=RangeExport.Joined(input,edits,OutputKind.Software,info,input+".mp4",clean,new(),new OutputSettings(Codec:VideoCodec.H264,Speed:3));
+                check(args.Any(x=>x.Contains("volume=0")&&x.Contains("pan=stereo|c0=c1|c1=c1")&&x.Contains("afftdn=")),
+                    "Joined graph keeps silent and complete restored chains separate");
+                await tools.Run(ff,args.ToArray(),default);
+                var joinedInfo=PlaybackInfo.Parse(await tools.Run(probe,["-v","quiet","-show_streams","-show_format","-of","json",input+".mp4"],default));
+                check(joinedInfo.AudioChannels==2&&Math.Abs(joinedInfo.Duration-3)<.08,"Joined restored MP4 duration and stereo layout "+mono);
+                await tools.Run(ff,["-v","error","-i",input+".mp4","-map","0:a:0","-f","s16le",input+".pcm"],default);
+                byte[] samples16=File.ReadAllBytes(input+".pcm");
+                int L(int i)=>BitConverter.ToInt16(samples16,i*4);
+                int R(int i)=>BitConverter.ToInt16(samples16,i*4+2);
+                int quiet=Enumerable.Range(12000,24000).Max(i=>Math.Max(Math.Abs(L(i)),Math.Abs(R(i))));
+                int peak=Enumerable.Range(72000,48000).Max(i=>Math.Abs(R(i)));
+                int difference=Enumerable.Range(72000,48000).Max(i=>Math.Abs(L(i)-R(i)));
+                check(samples16.Length>=48000*3*4&&quiet<10&&peak>300&&difference<peak*.05,
+                    "Joined MP4 silence stays silent and restored right channel fills both channels "+mono);
+                var working=RangeExport.Joined(input,edits,OutputKind.Working,info,input+".archive.mkv",clean,new());
+                check(!working.Any(x=>x.Contains("volume=0")||x.Contains("afftdn=")||x.Contains("pan=")),
+                    "Joined archival MKV keeps original audio");
+            }
+        }
         string sectionMovie=path+".sections.mkv";
         await job.Sections(source,music,[partA,partB],"",AudioAction.Remux,sectionMovie,0,4,50,_=>{},default);
         check(hash==await Hash(sectionMovie),"Restored sections preserve video bytes");
@@ -65,6 +142,20 @@ internal static class AudioToolsChecks
             """{"Name":"Old","In":1,"Out":2,"Mode":"strong","Enabled":true,"Filter":{}}""");
         check(legacy is {Policy:"Override",Fade:50},"Legacy section defaults");
         check(legacy!.Extra.Length==0,"Legacy sections load without additional filters");
+        check(legacy.Filter.NoiseFloor==-45 && legacy.Filter.NoiseSmooth==0 && !legacy.Filter.TrackNoise,"Legacy noise defaults preserved");
+        var noise=new AudioCleanup(Noise:12,NoiseFloor:-40,NoiseSmooth:8,TrackNoise:true);
+        check(noise.Chain(48000).Contains("afftdn=nr=12:nf=-40:gs=8:tn=1") &&
+            System.Text.Json.JsonSerializer.Deserialize<AudioCleanup>(System.Text.Json.JsonSerializer.Serialize(noise))==noise,
+            "Broadband settings persist and reach FFmpeg");
+        check(!(noise with{Noise=0}).Active && (noise with{Noise=0}).Chain(48000)=="","Disabled broadband emits no filter");
+        try{(noise with{NoiseFloor=-81}).Chain(48000);check(false,"Invalid floor");}
+        catch(InvalidDataException){check(true,"Invalid floor rejected");}
+        var silenceMovie=path+".mapping-silence.mkv";
+        await job.Sections(source,music,[partA],"",AudioAction.Remux,silenceMovie,0,4,50,_=>{},default,
+            levels:new Restoration(Gain:12,Limiter:true,Mapping:AudioMapping.Silence));
+        var silentTrack=await StereoBytes(silenceMovie,"mapping-silence.pcm");
+        check(silentTrack.Length==baseTrack.Length && silentTrack.All(v=>v==0) && await Hash(silenceMovie)==hash,
+            "Recording silence overrides section processing without changing video or duration");
         var stacked=partA with{Extra=["ffmpeg"]};
         var combined=path+".combined.mkv";
         await job.Sections(source,music,[stacked,partB with{Enabled=true,Mode="quiet20"}],"",
@@ -118,7 +209,7 @@ internal static class AudioToolsChecks
         var projector=AudioCleanup.Presets[1].Settings;
         check(projector.Chain(48000)=="highpass=f=100,equalizer=f=216.8:t=h:w=12:g=-10","Exact projector treatment");
         check(new AudioCleanup().Chain(48000)=="","No default filtering");
-        foreach(var preset in AudioCleanup.Presets.Skip(1).Append(("Combined",new AudioCleanup(80,12000,60,8,true,true,true,true))))
+        foreach(var preset in AudioCleanup.Presets.Skip(1).Append(("Combined",new AudioCleanup(80,12000,60,8,true,true,true,true))).Append(("Tracked noise",noise)))
         {
             string clean=path+preset.Item1+".wav";
             await job.AudioFile(AudioAction.Extract,source,music,clean,0,4,0,null,_=>{},default,cleanup:preset.Item2);

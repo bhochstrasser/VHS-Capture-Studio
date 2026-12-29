@@ -1,6 +1,6 @@
 # VHS Capture Studio
 
-**v1.2.1** · Windows x64 · [Installation](#installation) · [Release notes](CHANGELOG.md) · [MIT License](LICENSE)
+**v1.5.0** · Windows x64 · [Installation](#installation) · [Release notes](CHANGELOG.md) · [MIT License](LICENSE)
 
 **Capture faithfully. Restore carefully. Preserve permanently.**
 
@@ -11,6 +11,46 @@ VHS Capture Studio is a Windows application for digitizing VHS tapes. Record a l
 [Watch the 5:06 demonstration](https://www.spryguy.com/public/VCS-Demonstration.mp4) · Follow a basketball tape from the VCR to the finished MP4.
 
 [Capture your first tape](docs/capture.md) · [Edit and restore](docs/edit.md) · [Export and verify](docs/export.md)
+
+## New in v1.5.0 — Advanced audio restoration
+
+- **Interactive audio waveform and spectrum.** Seek, zoom, follow the playhead, fit the current range, and inspect original-channel frequency peaks to identify hum and other noise.
+- **Five-band parametric EQ.** Adjust frequency, gain and Q, preview the response, save presets and measure the original and draft-EQ spectra over the same interval.
+- **Broadband noise reduction.** Gentle, balanced and strong FFmpeg presets, plus adjustable filtering, noise floor, smoothing and optional adaptive tracking.
+- **Complete audio A/B.** Compare original audio with channel mapping, EQ, cleanup and levels on a shared looping interval of up to 30 seconds. Save EQ and cleanup independently for the recording or a selected video range.
+- **Flexible channel mapping.** Copy the clear channel to both speakers, inherit recording mapping independently in custom ranges, or silence a range with no meaningful soundtrack. Original playback and source analysis remain available.
+- **Restored MP4 exports.** Apply the saved full chain to individual ranges, same-recording joins and session assemblies. Lossless MKV still preserves the unprocessed source. Ordinary video playback previews mapping, EQ and levels; offline cleanup is heard in complete A/B and restored exports.
+
+[![Interactive stereo waveform with the Audio Tools editor](Screenshots/38-Interactive-Stereo-Waveform.png)](docs/edit.md#original-audio-waveform)
+
+[Restore a soundtrack](docs/audio.md) · [Compare the complete audio chain](docs/audio.md#complete-restoration-for-mp4) · [Export and verify](docs/export.md)
+
+## Highlights from 1.4 — Multi-recording editing and assembly
+
+- Open mixed MKV, MP4 and standalone unencrypted VOB recordings in one session, keeping each recording's saved edits, playhead and range selections separate.
+- Assemble selected or checked ranges across recordings, reorder them and inspect the cumulative timeline.
+- Export a compatible lossless FFV1/PCM assembly or a restored H.264, H.265 or AV1 MP4. Mixed video dimensions, aspect ratios and cadences can be fitted to a common progressive canvas and cadence without stretching. Audio compatibility requirements still apply.
+- Finish MP4 assemblies with optional outer fades, fade-to-black or crossfade transitions, loudness normalization and audio offset. Decode verification and source protection remain in place.
+- Shuttle forward or backward at 1×, 2×, 4× or 8× and step frames with the selected multiplier. Remux troublesome VOBs without re-encoding when reverse playback is unreliable.
+
+[![Session assembly with a proportional timeline of ranges from multiple recordings](Screenshots/35-Session-Assembly_Timeline.png)](docs/edit.md#session-assembly)
+
+[Multi-recording sessions and assembly](docs/edit.md#multi-recording-sessions) · [Playback shuttle](docs/edit.md#playback-shuttle)
+
+## Highlights from 1.3 — DVD import and picture restoration
+
+- Open or remux standalone unencrypted VOB files; import logical titles from unencrypted DVD folders or ISO images without re-encoding the MPEG-2 video or detected audio tracks.
+- Preserve DVD chapter metadata, navigate chapter markers, and create individual or combined saved ranges from chapters.
+- Use optional, strictly verified archival recovery to retain recognized original disc/stream errors in clearly labeled MKVs when the compressed streams and required timing checks match. This is preservation, not repair; standard strict verification is the default.
+- Correct color casts with Temperature and Tint, enter exact restoration values with the keyboard, and navigate saved ranges more easily.
+
+[![Color restoration comparison: restored picture on the left and original magenta cast on the right](Screenshots/32-Temperature-and-Tint-Restoration-Split.png)](docs/edit.md#correct-a-color-cast)
+
+*Restored (left) · Original (right), shown as a static comparison.*
+
+[DVD import and chapters](docs/edit.md#import-dvd-titles) · [Correct a color cast](docs/edit.md#correct-a-color-cast)
+
+These three milestones are included in the consolidated 1.5.0 release. See [release notes](CHANGELOG.md#v150--2026-12-29) for the full summary and development history.
 
 ## New in v1.2.1
 
@@ -46,12 +86,12 @@ Imagine a tape with two basketball games and a few minutes of static between the
 
 ## Installation
 
-1. Download `VCS-1.2.1-win-x64-Online-Setup.exe` from the [v1.2.1 release](https://github.com/bhochstrasser/VHS-Capture-Studio/releases/tag/v1.2.1). Choose the installer under **Assets**.
+1. Download `VCS-1.5.0-win-x64-Online-Setup.exe` from the [v1.5.0 release](https://github.com/bhochstrasser/VHS-Capture-Studio/releases/tag/v1.5.0). Choose the installer under **Assets**.
 2. Close VCS and run the installer. Allow Setup to connect to Gyan and GitHub. Keep about 2 GB free for temporary files. If a download fails, check your connection and choose **Retry**. If a checksum error persists, stop and check for an updated installer.
 3. If you're capturing from a VCR, install the driver for your capture device. You can open an existing recording without capture hardware.
 4. Choose a workspace and [run a 30-second test](docs/capture.md#3-run-a-30-second-test) before recording a full tape.
 
-**Upgrading?** VCS can keep your saved paths. To switch to the installed copies, open **Settings** and select **Auto-detect** for FFmpeg and FFprobe, **Reset path** for mpv and [**Use bundled Python**](docs/audio.md#choose-a-workflow). Check the paths shown under each tool.
+**Upgrading?** VCS can keep your saved paths. To switch to the installed copies, open **Settings** and select **Use bundled tools** for FFmpeg and FFprobe, **Reset path** for mpv and [**Use bundled Python**](docs/audio.md#choose-a-workflow). Check the paths shown under each tool.
 
 <details>
 <summary>What does Setup install?</summary>
@@ -80,11 +120,12 @@ Look in `bin\Installer` for the online installer and its SHA-256 checksum.
 
 ## Illustrated guide
 
-The guide follows a short basketball recording from live input to a verified AV1 export. Open **Audio Tools** in the editor to [restore a soundtrack](docs/audio.md). The capture settings and installation screenshots show v1.2.1. Earlier walkthroughs show v0.9.8 and v1.2.0, so some controls may look different.
+The guide follows a short basketball recording from live input to a verified AV1 export, with additional examples of DVD import, family-film restoration and multi-recording assembly. The new feature screenshots show v1.5.0. Earlier capture, installation and editing walkthroughs show v0.9.8, v1.2.0 and v1.2.1, so some controls may look different.
 
 1. [Set up a workspace, test the signal, and record with a timer](docs/capture.md)
 2. [Mark ranges and adjust the sound of one scene](docs/edit.md)
 3. [Choose a format, join clips, and check the finished file](docs/export.md)
+4. [Restore a soundtrack with waveform analysis, EQ, broadband cleanup and A/B comparison](docs/audio.md)
 
 [Build and test instructions](docs/testing.md) · [Roadmap](VCS-TODO.md)
 

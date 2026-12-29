@@ -5,6 +5,24 @@ internal static class EditorChecks
 {
     internal static async Task Run(Action<bool,string> check)
     {
+        check(RestorationValue.TryParse("-20",-100,100,1,out var temperature) && temperature==-20,"Typed negative temperature");
+        check(RestorationValue.TryParse("1.50",.5,2,.05,out var gamma) && gamma==1.5,"Typed gamma decimal");
+        check(RestorationValue.TryParse("1.53",.5,2,.05,out gamma) && gamma==1.55,"Gamma respects slider increments");
+        check(RestorationValue.TryParse("-2.5",-20,12,.5,out var gain) && gain==-2.5,"Typed negative fractional gain");
+        check(RestorationValue.TryParse("5",0,48,2,out var edge) && edge==6,"Edge entry remains even");
+        check(RestorationValue.TryParse("999",-100,100,1,out var upper) && upper==100 &&
+            RestorationValue.TryParse("-999",-100,100,1,out var lower) && lower==-100,"Typed values clamp to slider limits");
+        foreach(string invalid in new[]{"","-","NaN","Infinity","2x","1.2.3"})
+            check(!RestorationValue.TryParse(invalid,.5,2,.05,out _),"Reject invalid numeric entry: "+invalid);
+        var culture=System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture=System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+            check(RestorationValue.TryParse("1,50",.5,2,.05,out gamma) && gamma==1.5 &&
+                RestorationValue.TryParse("1.50",.5,2,.05,out gamma) && gamma==1.5 &&
+                RestorationValue.Format(gamma,.05)=="1,50","Localized numeric values and invariant decimal input");
+        }
+        finally{System.Globalization.CultureInfo.CurrentCulture=culture;}
         var temp=Directory.CreateTempSubdirectory("vcs-edits-");
         try
         {
@@ -29,6 +47,26 @@ internal static class EditorChecks
             var mapped=b with{Custom=right};
             Edits.Save(project,[a,mapped]);
             check(Edits.Read(project)[1].Effective(left)==right && a.Effective(left)==left,"Range mapping overrides recording mapping");
+            var inherited=right.AsRangeOverride() with{Tint=15,Gain=-2,Limiter=true,
+                Eq=EqProfile.Flat with{B1=new EqBand(true,57,-12,8)},Cleanup=new AudioCleanup(Noise:18)};
+            var linked=b with{Custom=inherited};
+            Edits.Save(project,[a,linked]);
+            var reloaded=Edits.Read(project)[1];
+            check(reloaded==linked && reloaded.Custom!.InheritMapping && !crop.InheritMapping,
+                "Independent mapping inheritance persists; legacy custom ranges remain explicit");
+            check(reloaded.Effective(left)==(inherited with{Mapping=AudioMapping.Left,InheritMapping=false}) &&
+                reloaded.Effective(right)==(inherited with{Mapping=AudioMapping.Right,InheritMapping=false}),
+                "Inherited mapping follows defaults without changing EQ, cleanup, gain, limiter or video");
+            check(reloaded.Effective(left with{Mapping=AudioMapping.Silence}).Audio(sampleRate:48000,includeCleanup:true)=="volume=0" &&
+                (linked with{Bypass=true}).Effective(right).Audio()=="","Inherited silence and disabled restoration precedence");
+            check(mapped.Effective(left)==right,"Existing explicit range mappings remain pinned");
+            try{inherited.Audio();throw new Exception("Unresolved mapping accepted");}
+            catch(InvalidDataException){check(true,"Unresolved inherited mapping cannot reach audio filters");}
+            var muted=right with{Mapping=AudioMapping.Silence,Gain=12,Limiter=true};
+            check(muted.Audio()=="volume=0" && muted.Audio(true).StartsWith("volume=0,astats=") && !muted.StereoMapping,"Silence keeps layout and suppresses gain/limiter");
+            check((int)AudioMapping.Swap==4 && (int)AudioMapping.Silence==5,"Mapping values remain stable");
+            check(System.Text.Json.JsonSerializer.Deserialize<Restoration>(System.Text.Json.JsonSerializer.Serialize(muted))==muted,"Silence settings persist");
+            check((b with{Custom=muted}).Effective(left)==muted,"Range silence overrides recording mapping");
             string savedMap=Path.Combine(root,"channel-presets.json");
             Restoration.Save(savedMap,new(){{"left",left}});
             check(Restoration.Read(savedMap)["left"]==left,"Channel preset round trip");
@@ -41,6 +79,33 @@ internal static class EditorChecks
             var look=new Restoration(4,6,9,1.1,5,3,2,4,4,2,6,-3,true);
             check(new Restoration().Video()=="" && new Restoration().Audio()=="","Neutral video and audio");
             check(a.Effective(look)==look && (a with{Bypass=true}).Effective(look)==new Restoration(),"Inheritance and bypass");
+            var tint=new Restoration(Tint:66);
+            var warm=new Restoration(Temperature:100);
+            var cool=new Restoration(Temperature:-100);
+            var balanced=new Restoration(Temperature:20,Tint:66);
+            check(crop.Temperature==0 && crop.Tint==0 && !crop.Video().Contains("colorchannelmixer"),"Legacy color defaults remain neutral");
+            check(tint.Video()=="colorchannelmixer=rr=0.67:gg=1.33:bb=0.67","Positive tint increases green relative to red/blue");
+            check(warm.Video()=="colorchannelmixer=rr=1.35:gg=1:bb=0.65" &&
+                cool.Video()=="colorchannelmixer=rr=0.65:gg=1:bb=1.35","Warm and cool color gain directions");
+            check((warm with{Tint=-100}).Video()=="colorchannelmixer=rr=1.85:gg=0.5:bb=1.15","Combined extreme gains are bounded");
+            check((balanced with{Brightness=4}).Video().StartsWith(balanced.Video()+",eq="),"Color balance precedes tone adjustments");
+            foreach(var invalidColor in new[]{balanced with{Tint=101},balanced with{Temperature=-101}})
+            {
+                try{invalidColor.Validate();throw new Exception("Unsafe color adjustment accepted");}
+                catch(InvalidDataException){check(true,"Out of range color rejected");}
+            }
+            string colorPreset=Path.Combine(root,"color-presets.json");
+            Restoration.Save(colorPreset,new(){{"Magenta film",balanced}});
+            check(Restoration.Read(colorPreset)["Magenta film"]==balanced && a.Effective(balanced)==balanced,
+                "Color preset and recording inheritance");
+            var colorCut=a with{Custom=tint};
+            Edits.Save(project,[colorCut,b with{Bypass=true}]);
+            check(Edits.Read(project)[0].Effective(balanced)==tint &&
+                Edits.Read(project)[1].Effective(balanced).Video()=="","Color range override and bypass round trip");
+            check(RangeExport.Arguments("in",colorCut,OutputKind.Software,false,"out").Contains(tint.Video()) &&
+                RangeExport.Arguments("in",colorCut,OutputKind.Nvidia,false,"out").Contains(tint.Video()) &&
+                !RangeExport.Arguments("in",colorCut,OutputKind.Working,false,"out").Any(x=>x.Contains("colorchannelmixer")),
+                "Software and NVIDIA export use adjustment; working MKV bypasses it");
             var custom=b with {Custom=look};
             Edits.Save(project,[custom,a with{Bypass=true}]);
             check(Edits.Read(project).SequenceEqual(new[]{custom,a with{Bypass=true}}),"Custom and disabled ranges persist");
@@ -68,7 +133,21 @@ internal static class EditorChecks
             check(!RangeExport.Arguments("in",a,OutputKind.Nvidia,false,"out").Contains("-vf"),"Progressive export skips deinterlacing");
             var nv=RangeExport.Arguments("in",b,OutputKind.Nvidia,true,"out");
             check(nv.Contains("av1_nvenc") && nv.Any(x=>x.Contains("send_field")),"NVENC field-rate export plan");
+            double initial=Edits.DefaultEnd(198.068,0);
+            double refined=Edits.DefaultEnd(198.065,198.068);
+            check(initial==198.068 && refined==198.065 && Edits.DefaultEnd(198.068,198.065)==refined,
+                "Default Mark Out tracks the shorter valid duration regardless of report order");
+            (a with{Start=0,End=refined}).Validate(198.065);
+            check(Edits.DefaultEnd(double.NaN,198.065)==refined && Edits.DefaultEnd(198.065,double.NaN)==refined &&
+                Edits.DefaultEnd(0,0)==0 && Edits.DefaultEnd(0,198.065)==refined,"Duration fallback and missing duration");
             var hist=new EditorHistory();
+            var autoEnd=new EditState([], -1,a with{Start=0,End=initial},false,true);
+            var manualEnd=autoEnd with{Draft=autoEnd.Draft with{End=198.048},Dirty=true,DefaultMarkOut=false};
+            hist.Remember(autoEnd);
+            var undone=hist.Move(false,manualEnd,_=>throw new Exception("Unexpected save"));
+            check(undone.DefaultMarkOut && !hist.Move(true,undone,_=>throw new Exception("Unexpected save")).DefaultMarkOut,
+                "Mark Out history remembers whether the endpoint is automatic or explicit");
+            hist.Clear();
             EditState State(int n)=>new([a],0,a with{Start=n},true);
             for(int i=0;i<12;i++)hist.Remember(State(i));
             var cur=State(12);
@@ -97,9 +176,30 @@ internal static class EditorChecks
             string probe=Path.Combine(Path.GetDirectoryName(ff)!,OperatingSystem.IsWindows()?"ffprobe.exe":"ffprobe");
             var tools=new MediaTools(_=>{});
             await FieldOrderChecks.Run(check,tools,ff,probe,root);
+            // Real FFmpeg RGB patch: neutral and color-adjusted outputs must preserve dimensions
+            // and move channels in the intended direction, independently of display rendering.
+            async Task<byte[]> ColorPatch(string name,Restoration adjustment)
+            {
+                string raw=Path.Combine(root,name+".rgb");
+                var args=new List<string>{"-v","error","-filter_threads","1","-f","lavfi","-i","color=c=0xA050A0:s=16x16:d=0.1"};
+                if(adjustment.Video() is {Length:>0} filter)args.AddRange(["-vf",filter]);
+                args.AddRange(["-frames:v","1","-threads","1","-pix_fmt","rgb24","-f","rawvideo",raw]);
+                await tools.Run(ff,args,default);
+                return File.ReadAllBytes(raw);
+            }
+            var originalPatch=await ColorPatch("color-neutral",new());
+            var tintedPatch=await ColorPatch("color-tint",tint);
+            var warmedPatch=await ColorPatch("color-warm",warm);
+            var cooledPatch=await ColorPatch("color-cool",cool);
+            check(originalPatch.Length==16*16*3 && tintedPatch.Length==originalPatch.Length &&
+                tintedPatch[0]<originalPatch[0] && tintedPatch[1]>originalPatch[1] && tintedPatch[2]<originalPatch[2],
+                "FFmpeg applies tint to actual pixels");
+            check(warmedPatch[0]>originalPatch[0] && warmedPatch[2]<originalPatch[2] &&
+                cooledPatch[0]<originalPatch[0] && cooledPatch[2]>originalPatch[2],"FFmpeg applies temperature to actual pixels");
+
             foreach(var (mapping,l,r) in new (AudioMapping,int,int)[]{
                 (AudioMapping.Original,10000,-2000),(AudioMapping.Left,10000,10000),
-                (AudioMapping.Right,-2000,-2000),(AudioMapping.Mix,4000,4000),(AudioMapping.Swap,-2000,10000)})
+                (AudioMapping.Right,-2000,-2000),(AudioMapping.Mix,4000,4000),(AudioMapping.Swap,-2000,10000),(AudioMapping.Silence,0,0)})
             {
                 var filter=(left with{Mapping=mapping}).Audio(true);
                 var pcm=Path.Combine(root,mapping+".pcm");
@@ -117,6 +217,10 @@ internal static class EditorChecks
             var clip=new Clip(fi.Name,path,fi.Length,fi.LastWriteTime);
             var original=File.ReadAllBytes(path);
             var info=PlaybackInfo.Parse(await tools.Run(probe,["-v","quiet","-show_streams","-show_format","-of","json",path],default));
+            var colorGraph=RangeExport.Joined(path,[colorCut,b],OutputKind.Software,info,"out",balanced,new());
+            check(colorGraph.Any(x=>x.Contains(tint.Video()) && x.Contains(balanced.Video())) &&
+                !RangeExport.Joined(path,[colorCut,b],OutputKind.Working,info,"out",balanced,new()).Any(x=>x.Contains("colorchannelmixer")),
+                "Joined MP4 uses range/default colors while working MKV skips them");
             var graph=RangeExport.Joined(path,[a,mapped],OutputKind.Nvidia,info,"out",left,new());
             check(graph.Any(s=>s.Contains(left.Audio()) && s.Contains(right.Audio())),"Joined MP4 uses both channel overrides");
             check(!RangeExport.Joined(path,[a,mapped],OutputKind.Working,info,"out",left,new()).Any(x=>x.Contains("pan=")) &&

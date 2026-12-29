@@ -54,7 +54,7 @@ public partial class MainWindow
 
     private void OpenRestoredMovie(object sender,RoutedEventArgs e)
     {
-        if(OpenSectionOutput.Tag is not string path || !CanLeaveEditor())return;
+        if(OpenSectionOutput.Tag is not string path || !CanLeaveSession(endSession:true))return;
         try
         {
             var f=new FileInfo(path);
@@ -180,11 +180,10 @@ public partial class MainWindow
         SetChain(item.Extra,0);
         if(item.Has("ffmpeg"))
         {
-            var f=item.Filter;
-            void Set(ComboBox box,int value)=>box.SelectedIndex=Math.Max(0,box.Items.IndexOf(value));
-            Set(CleanHigh,f.High);Set(CleanLow,f.Low);Set(CleanNoise,f.Noise);Set(CleanHum,f.Hum);
-            CleanThump.IsChecked=f.Projector;CleanSpeech.IsChecked=f.Speech;
-            CleanCompress.IsChecked=f.Compress;CleanClicks.IsChecked=f.Clicks;
+            StopWave();
+            FillCleanup(item.Filter);
+            CleanReading.Text=DraftPreviewStatus.Text="";
+            SoundState();
         }
         RememberAudio();DrawSections();
     }
@@ -239,7 +238,7 @@ public partial class MainWindow
                     index=Math.Clamp(index+(cmd=="Previous"?-1:cmd=="Next"?1:0),0,list.Count-1);
                     SectionList.SelectedIndex=index;
                     SectionList.ScrollIntoView(list[index]);
-                    reviewUntil=null;StopWave();atEnd=false;
+                    reviewUntil=null;StopWave();NormalShuttle();atEnd=false;
                     movie?.Send(Transport.Seek(list[index].In,true));return;
                 case "Undo": case "Redo":
                     if(from.Count==0){SectionNote.Text="Nothing to "+cmd.ToLowerInvariant()+".";return;}

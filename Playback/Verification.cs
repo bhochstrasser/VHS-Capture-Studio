@@ -18,12 +18,16 @@ internal sealed class ExportClock(string stage,double duration,Action<ExportProg
     private double media;
     public int Frames {get;private set;}
     public bool Ended {get;private set;}
+    public double MediaEnd {get;private set;}
     public double Seconds=>timer.Elapsed.TotalSeconds;
     public void Add(string line)
     {
         if(line.StartsWith("frame=") && int.TryParse(line[6..],out int n)) Frames=n;
         if(line.StartsWith("out_time_us=") && long.TryParse(line[12..],NumberStyles.Integer,CultureInfo.InvariantCulture,out long us))
+        {
+            MediaEnd=Math.Max(MediaEnd,us/1e6);
             media=Math.Clamp(us/1e6,media,duration);
+        }
         if(!line.StartsWith("progress="))return;
         Ended=line=="progress=end";
         double elapsed=Seconds;

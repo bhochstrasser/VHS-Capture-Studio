@@ -1,4 +1,4 @@
-# VHS Capture Studio 1.2.1 • Third-party software
+# VHS Capture Studio 1.5.0 • Third-party software
 
 The MIT license in LICENSE covers VHS Capture Studio. Each component below retains its own copyright, license terms and notices.
 

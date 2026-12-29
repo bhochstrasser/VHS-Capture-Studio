@@ -75,7 +75,7 @@ public partial class MainWindow
             if (closing) return;
             SetupTab.IsEnabled = LiveTab.IsEnabled = LibraryTab.IsEnabled = true;
         }
-        if(!CanLeaveEditor())return;
+        if(!CanLeaveSession(endSession:true))return;
         ClosePlayer();
         MarkTab(page);
         if (page != LibraryTab && !captureOpened)
@@ -101,6 +101,24 @@ public partial class MainWindow
         await CheckInputs(true);
     }
 
+    private async void UseBundledTools(object sender, RoutedEventArgs e)
+    {
+        if (discovery != null || RecordingBusy || writingGain || preview != null || closing) return;
+        string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        string? installedApp = string.IsNullOrWhiteSpace(programFiles) ? null :
+            Path.Combine(programFiles, "VHS Capture Studio");
+        string? folder = MediaTools.FindBundledFolder(AppContext.BaseDirectory, installedApp);
+        if (folder == null)
+        {
+            Notify("Bundled FFmpeg and FFprobe were not found together. Install VHS Capture Studio or use Choose bin folder to select their location. Your current tool selection has not changed.");
+            return;
+        }
+        if (!ConfirmDiscard()) return;
+        prefs.ToolFolder = folder;
+        Save();
+        await CheckInputs(true);
+    }
+
     private async void ResetTools(object sender, RoutedEventArgs e)
     {
         if (!ConfirmDiscard()) return;
@@ -118,7 +136,7 @@ public partial class MainWindow
 
     private void SetBusy(bool busy)
     {
-        Aspect.IsEnabled = Fields.IsEnabled = Rescan.IsEnabled = BinFolder.IsEnabled = !busy;
+        Aspect.IsEnabled = Fields.IsEnabled = Rescan.IsEnabled = BinFolder.IsEnabled = BundledTools.IsEnabled = !busy;
         AutoTools.IsEnabled = !busy && prefs.ToolFolder != null;
         CancelProbe.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         foreach (var box in new[] { VideoInput, AudioInput, Modes }) box.IsEnabled = !busy && box.Items.Count > 0;

@@ -76,6 +76,7 @@ public partial class MainWindow
     {
         if(!movieReady || dragging || exporting!=null || navigation is not {Count:>0} marks)return;
         CancelPreviewRange();
+        NormalShuttle();
         var mark=marks.Move(position,sender==NextMark);
         atEnd=false;
         movie?.Send(Transport.Seek(marks.SeekTime,true));

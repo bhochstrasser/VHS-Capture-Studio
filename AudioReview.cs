@@ -91,7 +91,27 @@ public partial class MainWindow
     {
         if(e.ChangedButton!=MouseButton.Left || e.OriginalSource is not DependencyObject src ||
             ItemsControl.ContainerFromElement(SectionList,src) is not ListBoxItem {DataContext:SoundSection item})return;
-        reviewUntil=null;StopWave();atEnd=false;movie?.Send(Transport.Seek(item.In,true));PauseMovie(false);e.Handled=true;
+        reviewUntil=null;StopWave();NormalShuttle();atEnd=false;movie?.Send(Transport.Seek(item.In,true));PauseMovie(false);e.Handled=true;
+    }
+    private void DescribeMonitor()
+    {
+        bool replacement=wavePending||wavePlaying;
+        MonitorAudio.IsEnabled=!replacement;
+        var mode=(AudioMonitorMode)MonitorAudio.SelectedIndex;
+        var effective=AudioMonitor.Select(mode,EffectiveLook,recordingLook,replacement);
+        string mapping=effective.Mapping==AudioMapping.Original&&(sourceSound?.Channels==1)?"Original mono":MappingNames[(int)effective.Mapping];
+        string scope=replacement?"Replacement audition · original filters bypassed":
+            mode==AudioMonitorMode.Original?"Original audio · no restoration":
+            mode==AudioMonitorMode.Recording?"Recording defaults":
+            lookOff?"Current edit · restoration disabled":
+            rangeLook!=null?"Current edit · range override":"Current edit · recording defaults";
+        if(mode==AudioMonitorMode.CurrentEdit&&rangeLook!=null&&RangeMappingInherited)
+            mapping+=" (recording)";
+        string chain=effective.Mapping==AudioMapping.Silence?" · audio filters bypassed":
+            (EqAuditionForMonitor!=null?(eqAuditionBypass?" · A: EQ bypass":" · B: draft EQ"):(effective.Eq?.Active==true?" · EQ":""))+
+            (effective.Gain!=0?$" · {effective.Gain:+0.0;-0.0;0.0} dB":"")+(effective.Limiter?" · limiter":"")+
+            (effective.Cleanup?.Active==true?" · "+effective.Cleanup.Label+" (A/B & MP4 only)":"");
+        MonitorStatus.Text=replacement?scope:scope+" · "+mapping+chain;
     }
     private void LoadLevels()
     {
@@ -105,7 +125,11 @@ public partial class MainWindow
             Edits.CheckSource(movieClip);
             var r=recordingLook with{Gain=MasterGain.Value,Limiter=MasterLimit.IsChecked==true,Mapping=(AudioMapping)MasterMap.SelectedIndex};
             r.Validate();Restoration.Save(LookPath,new(){{"Recording",r}});recordingLook=r;
-            LevelNote.Text="Recording levels saved.";DescribeLook();
+            LevelNote.Text="Recording levels saved."+
+                (MonitorAudio.SelectedIndex==0&&(rangeLook!=null||lookOff)?
+                    (RangeMappingInherited?" Current edit follows recording mapping; other range settings remain custom.":
+                    " Current edit has its own settings; choose Recording defaults to audition."):"");
+            DescribeLook();PreviewLook();SoundState();
         }catch(Exception ex){LevelNote.Text=ex.Message;}
     }
 
@@ -272,7 +296,7 @@ public partial class MainWindow
                 }
                 return;
             }
-            StopWave();atEnd=false;reviewFrom=Math.Max(0,current.In-2);
+            StopWave();NormalShuttle();atEnd=false;reviewFrom=Math.Max(0,current.In-2);
             movie?.Send(Transport.Seek(reviewFrom,true));
             if(cmd=="Play ±2 s"){reviewStarted=false;reviewUntil=Math.Min(VideoDuration,current.Out+2);PauseMovie(false);}
         }catch(Exception ex){StaticStatus.Text=ex.Message;}

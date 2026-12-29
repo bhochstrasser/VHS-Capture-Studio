@@ -27,18 +27,20 @@ public partial class MainWindow
             header.SetResourceReference(ForegroundProperty,active?"Accent":"Muted");
         }
         if(Videos.ItemsSource==null)return;
-        var selected=SelectedVideo;
+        var selected=SelectedVideos;
         if(CollectionViewSource.GetDefaultView(Videos.ItemsSource) is ListCollectionView view)
             view.CustomSort=order;
-        if(selected!=null){Videos.SelectedItem=selected; Videos.ScrollIntoView(selected);}
+        foreach(var clip in selected)
+            if(!Videos.SelectedItems.Contains(clip))Videos.SelectedItems.Add(clip);
+        if(selected.Length>0)Videos.ScrollIntoView(selected[0]);
     }
 
-    private EditState Snapshot()=>new(cuts.ToArray(),selectedRange,DraftCut(),draftChanged);
+    private EditState Snapshot()=>new(cuts.ToArray(),selectedRange,DraftCut(),draftChanged,defaultMarkOut);
     private void TransportResize(object sender,SizeChangedEventArgs e)=>FitControls();
     private void FitControls()
     {
         // Leave space for the full scrub time and the optional undo/redo pair.
-        double room=TransportRow.ActualWidth-(editing && !restoring && !movieFull && !showInfo ? 935 : 845);
+        double room=TransportRow.ActualWidth-(!audioToolsActive && editing && !restoring && !movieFull && !showInfo ? 1125 : 1035);
         bool wrap=room<160;
         TransportPeaks.Width=wrap ? 240 : Math.Min(room,300);
         DockPanel.SetDock(SoundControls,wrap ? Dock.Bottom:Dock.Right);
@@ -71,7 +73,8 @@ public partial class MainWindow
             if(selectedRange>=0)RangeList.ScrollIntoView(cuts[selectedRange]);
             CutName.Text=state.Draft.Name;
             pointIn=state.Draft.Start;
-            pointOut=state.Draft.End;
+            defaultMarkOut=state.Index<0 && state.DefaultMarkOut;
+            pointOut=defaultMarkOut?DefaultMarkOut:state.Draft.End;
             LoadLookDraft(state.Draft);
             draftChanged=state.Dirty;
             EditStatus.Text=redo?"Edit redone.":"Edit undone.";

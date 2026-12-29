@@ -35,6 +35,7 @@ public partial class MainWindow
         SplitButton.IsEnabled=ready && movieReady;
         RefreshOutput();
         UpdateFadeSummary();
+        RefreshSessionAssemblyControls();
     }
 
     private void SetupFades()
@@ -82,7 +83,7 @@ public partial class MainWindow
         try
         {
             PauseMovie(true);
-            var list=Sequence.Split(cuts,selectedRange,atEnd?length:position);
+            var list=Sequence.Split(cuts,selectedRange,CurrentEditTime);
             bool skip=excluded.Contains(cuts[selectedRange].Name);
             int next=selectedRange+1;
             if(skip)excluded.Add(list[next].Name);

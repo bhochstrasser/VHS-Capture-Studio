@@ -17,6 +17,19 @@ public sealed record ToolInfo(string Name, string? File, string? Version, string
 
 public sealed class MediaTools(Action<string> log)
 {
+    // The installed copy is also available when running a separate Visual Studio build.
+    public static string? FindBundledFolder(string app, string? installedApp)
+    {
+        foreach (string? root in new[] { app, installedApp })
+        {
+            if (string.IsNullOrWhiteSpace(root) || !Path.IsPathFullyQualified(root)) continue;
+            string bin = Path.Combine(root, "Tools", "FFmpeg");
+            if (File.Exists(Path.Combine(bin, "ffmpeg.exe")) &&
+                File.Exists(Path.Combine(bin, "ffprobe.exe"))) return bin;
+        }
+        return null;
+    }
+
     public static string? Locate(string name, string? folder, string app, string path)
     {
         var dirs = folder != null ? new[] { folder } :

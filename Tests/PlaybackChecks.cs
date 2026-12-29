@@ -16,19 +16,41 @@ internal static class PlaybackChecks
             check(prefs.MpvPath == @"E:\mpv\mpv.exe" && prefs.Light && prefs.Folder == 1, "Existing workspace gains default mpv path");
             prefs.MpvPath = @"C:\Video Tools\mpv.exe";
             prefs.PlayerMuted = true;
+            check(prefs.ShowChapterMarkers,"Existing preferences default chapter ticks on");
+            prefs.ShowChapterMarkers=false;
             prefs.PlayerVolume = 145;
             prefs.Save(settings);
             var saved = Preferences.Load(settings,out _);
-            check(saved.MpvPath == prefs.MpvPath && saved.PlayerMuted && saved.PlayerVolume == 100,"Remember playback preferences and bound volume");
+            check(saved.MpvPath == prefs.MpvPath && saved.PlayerMuted && saved.PlayerVolume == 100 && !saved.ShowChapterMarkers,"Remember playback preferences, chapter ticks and bound volume");
             check(Transport.Clock(2760.15) == "00:46:00.150", "Basketball tape timecode");
             check(Transport.Clock(90000) == "25:00:00.000", "Timecode beyond 24 hours");
             check(Transport.Clock(double.NaN) == Transport.Clock(-1), "Invalid media time");
             check(Transport.Target(10,40,100)==25 && Transport.Target(-10,40,100)==0 && Transport.Target(55,40,100)==100,"Clamp timeline drag");
             check(Transport.Target(1,0,90)==0 && Transport.Target(1,10,0)==0, "Unmeasured timeline");
             check((string)Transport.Seek(1,false)[2]=="absolute+keyframes" && (string)Transport.Seek(1,true)[2]=="absolute+exact","Fast scrub and exact release");
+            check(Transport.SpeedAt(0)==1 && Transport.SpeedAt(1)==2 && Transport.SpeedAt(2)==4 && Transport.SpeedAt(3)==8 && Transport.SpeedAt(9)==8 && Transport.SpeedAt(-1)==1,"Discrete shuttle speeds");
+            check(Transport.FrameStep(true,0).SequenceEqual(new object[]{"frame-step"}) &&
+                  Transport.FrameStep(false,0).SequenceEqual(new object[]{"frame-back-step"}),"Legacy single-frame commands");
+            foreach(int index in new[]{1,2,3})
+            {
+                int count=Transport.SpeedAt(index);
+                check(Transport.FrameStep(true,index).SequenceEqual(new object[]{"frame-step",count,"mute"}) &&
+                      Transport.FrameStep(false,index).SequenceEqual(new object[]{"frame-step",-count,"seek"}),"Native signed "+count+"-frame commands");
+            }
+            check(Transport.EditPosition(2,5,true,true)==0 && Transport.EditPosition(2,5,true,false)==5 && Transport.EditPosition(2,5,false,true)==2,"Direction-aware edit boundaries");
+            check(Transport.ReplayStart(5,false)==0 && Transport.ReplayStart(5,true)==4.95 && Transport.ReplayStart(.01,true)==0,"Reverse replay starts inside source");
             var args = MpvSession.StartInfo(prefs.MpvPath,"test",12345678901,83,true);
             check(!args.UseShellExecute && args.ArgumentList.Contains("--wid=12345678901") && args.ArgumentList.Contains("--keepaspect=yes"),"Full handle width and source aspect");
             check(args.ArgumentList.Contains("--mute=yes") && args.ArgumentList.Contains("--volume=83") && args.ArgumentList.Contains("--deinterlace=auto"),"Playback defaults");
+            var audioPreview=MpvSession.StartInfo(prefs.MpvPath,"test",0,83,false,audioOnly:true);
+            check(audioPreview.ArgumentList.Contains("--aid=2") && audioPreview.ArgumentList.Contains("--loop-file=inf") &&
+                  !audioPreview.ArgumentList.Contains("--ao=null"),"Audio-only comparison uses a real audio output and loops B");
+            var resumed=MpvSession.StartInfo(prefs.MpvPath,"test",1,83,true,true,123.456);
+            check(resumed.ArgumentList.Contains("--pause=yes") && resumed.ArgumentList.Contains("--start=123.456") &&
+                  resumed.ArgumentList.Contains("--hr-seek=yes"),"Resume source paused at invariant absolute timestamp");
+            check(!args.ArgumentList.Any(a=>a.StartsWith("--start=")) && !args.ArgumentList.Contains("--pause=yes"),"Single-file open retains normal startup");
+            var fresh=MpvSession.StartInfo(prefs.MpvPath,"test",1,83,true,true,0);
+            check(fresh.ArgumentList.Contains("--pause=yes") && !fresh.ArgumentList.Any(a=>a.StartsWith("--start=")),"First session visit opens paused at beginning");
             string unusual = "A \"quote\" & 雪 \\ test\n.mkv";
             using var json = JsonDocument.Parse(MpvSession.Encode("loadfile",unusual,"replace"));
             check(json.RootElement.GetProperty("command")[1].GetString()==unusual,"IPC round trip for special filenames");
@@ -136,6 +158,22 @@ internal static class PlaybackChecks
                 session.Send("seek",-1,"relative+exact");
                 await Until("time-pos",d=>Math.Abs(d.GetDouble()-2.0)<0.15);
                 check(true,"Positive and negative relative jumps");
+                session.Send("observe_property",82,"speed");
+                session.Send("observe_property",83,"play-direction");
+                session.Send("set_property","speed",2);
+                await Until("speed",d=>d.GetDouble()==2);
+                session.Send("set_property","speed",1);
+                await Until("speed",d=>d.GetDouble()==1);
+                session.Send("set_property","play-direction","backward");
+                await Until("play-direction",d=>d.GetString()=="backward");
+                session.Send("set_property","pause",false);
+                await Until("time-pos",d=>d.GetDouble()<1.6 && d.GetDouble()>0);
+                check(true,"Actual native reverse playback decreases the source clock");
+                session.Send("set_property","pause",true);
+                await Until("pause",d=>d.ValueKind==JsonValueKind.True);
+                session.Send("set_property","play-direction","forward");
+                await Until("play-direction",d=>d.GetString()=="forward");
+                check(true,"Restore normal shuttle direction and speed");
                 session.Send("set_property","deinterlace","no");
                 await Until("deinterlace",d=>d.ToString() is "no" or "False");
                 session.Send("set_property","deinterlace","yes");
@@ -171,6 +209,37 @@ internal static class PlaybackChecks
                 check(true,"Before/after removes preview filters");
             }
             finally { session.Dispose(); await run.WaitAsync(TimeSpan.FromSeconds(5)); }
+            if(OperatingSystem.IsWindows())
+            {
+                using var reopened=new MpvSession(Console.WriteLine);
+                var replies=Channel.CreateUnbounded<JsonElement>();
+                reopened.Message+=e=>replies.Writer.TryWrite(e);
+                var resumeRun=reopened.Run(mpv,0,path,70,true,true,2.4);
+                using var limit=new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                bool requested=false, sawPause=false;
+                try
+                {
+                    while(true)
+                    {
+                        var next=replies.Reader.ReadAsync(limit.Token).AsTask();
+                        if(await Task.WhenAny(resumeRun,next)==resumeRun){await resumeRun;throw new IOException("mpv exited during resume");}
+                        var e=await next;
+                        if(e.TryGetProperty("name",out var name) && name.GetString()=="pause" &&
+                            e.TryGetProperty("data",out var pause))sawPause=pause.ValueKind==JsonValueKind.True;
+                        if(e.TryGetProperty("event",out var type) && type.GetString()=="playback-restart" && !requested)
+                        {requested=true;reopened.ReadSessionPosition();}
+                        if(e.TryGetProperty("request_id",out var id) && id.ToString()=="705")
+                        {
+                            check(e.GetProperty("error").GetString()=="success" &&
+                                  Math.Abs(e.GetProperty("data").GetDouble()-2.4)<.10 && sawPause,
+                                  "Real mpv reopens paused at remembered playhead");
+                            break;
+                        }
+                        if(e.TryGetProperty("error",out var error) && error.GetString()!="success")throw new IOException(e.ToString());
+                    }
+                }
+                finally {reopened.Dispose();await resumeRun.WaitAsync(TimeSpan.FromSeconds(5));}
+            }
             check(File.ReadAllBytes(path).SequenceEqual(original),"No changes to source after playback");
         }
         finally { temp.Delete(true); }

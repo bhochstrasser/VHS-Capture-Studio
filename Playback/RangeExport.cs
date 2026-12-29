@@ -29,7 +29,7 @@ internal sealed partial class RangeExport(string ffmpeg,string probe,Action<stri
     internal static bool MatchesSource(string source, string destination) =>
         string.Equals(Path.GetFullPath(source), Path.GetFullPath(destination), StringComparison.OrdinalIgnoreCase);
 
-    internal static List<string> Arguments(string path,Cut cut,OutputKind kind,bool? interlaced,string output,Restoration? defaults=null,bool audio=true,FrameSize frame=default,Finishing? finish=null,OutputSettings? options=null)
+    internal static List<string> Arguments(string path,Cut cut,OutputKind kind,bool? interlaced,string output,Restoration? defaults=null,bool audio=true,FrameSize frame=default,Finishing? finish=null,OutputSettings? options=null,int sampleRate=0)
     {
         var args=new List<string>{"-nostdin","-hide_banner","-loglevel","error","-xerror","-n","-progress","pipe:1",
             "-ss",Seconds(cut.Start),"-i",path,"-t",Seconds(cut.End-cut.Start),
@@ -39,7 +39,7 @@ internal sealed partial class RangeExport(string ffmpeg,string probe,Action<stri
             var restore=cut.Effective(defaults??new());
             var fx=finish??new();
             var vf=new[]{Deinterlace(interlaced,options?.Scan??ScanMode.Auto),restore.Video(frame),fx.Effects(cut.End-cut.Start,false)};
-            var af=new[]{restore.Audio(),fx.Effects(cut.End-cut.Start,true)};
+            var af=new[]{audio?restore.Audio(sampleRate:sampleRate,includeCleanup:true):"",fx.Effects(cut.End-cut.Start,true)};
             if(vf.Any(x=>x!=""))args.AddRange(["-vf",string.Join(",",vf.Where(x=>x!=""))]);
             if(audio && af.Any(x=>x!=""))args.AddRange(["-af",string.Join(",",af.Where(x=>x!=""))]);
         }
@@ -63,31 +63,87 @@ internal sealed partial class RangeExport(string ffmpeg,string probe,Action<stri
         else (options??new(Speed:kind==OutputKind.Software?7:6)).Encode(args,kind);
     }
 
-    private async Task Execute(string exe,IEnumerable<string> args,Action<string> line,CancellationToken token,bool strict=false,Action<string>? diagnostic=null)
+    internal static string MediaFailureMessage(string error,int code)
+    {
+        var lines=DvdRecovery.Lines(error);
+        var relevant=lines.Where(s=>!DvdRecovery.OpeningDiagnostic(s)).ToArray();
+        var picked=relevant.Length>0?relevant:lines;
+        string message=string.Join("\n",picked.Length>5 ? picked.Take(2).Concat(picked.TakeLast(3)) : picked);
+        return message.Length==0?"Media tool failed with exit code "+code:
+            message.Length<=650?message:message[^650..];
+    }
+
+    private async Task Execute(string exe,IEnumerable<string> args,Action<string> line,CancellationToken token,bool strict=false,Action<string>? diagnostic=null,bool allowProbeDiagnostics=false,int timeoutMs=0,Func<string,bool>? consumeDiagnostic=null)
     {
         token.ThrowIfCancellationRequested();
+        using var limit=CancellationTokenSource.CreateLinkedTokenSource(token);
+        if(timeoutMs>0)limit.CancelAfter(timeoutMs);
+        var runToken=limit.Token;
         var start=new ProcessStartInfo(exe){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
         foreach(var a in args) start.ArgumentList.Add(a);
+        if(consumeDiagnostic!=null)start.Environment["AV_LOG_FORCE_NOCOLOR"]="1";
         log(exe+" "+string.Join(" ",args));
         using var process=Process.Start(start) ?? throw new IOException("Could not start media tool.");
         void Kill() { try { if(!process.HasExited) process.Kill(true); } catch(Exception ex){log(ex.Message);} }
-        using var registration=token.Register(Kill);
-        var errors=process.StandardError.ReadToEndAsync();
+        using var registration=runToken.Register(Kill);
+        // Optional streaming consumer for per-frame diagnostics. The normal
+        // error path is unchanged; consumed informational lines are not retained.
+        async Task<string> ReadDiagnostics()
+        {
+            var remaining=new System.Text.StringBuilder();
+            while(await process.StandardError.ReadLineAsync() is string text)
+                if(!consumeDiagnostic!(text))remaining.AppendLine(text);
+            return remaining.ToString();
+        }
+        var errors=consumeDiagnostic==null?process.StandardError.ReadToEndAsync():ReadDiagnostics();
         try
         {
-            while(await process.StandardOutput.ReadLineAsync(token) is string text) line(text);
-            await process.WaitForExitAsync(token);
-            token.ThrowIfCancellationRequested();
+            while(await process.StandardOutput.ReadLineAsync(runToken) is string text) line(text);
+            await process.WaitForExitAsync(runToken);
+            runToken.ThrowIfCancellationRequested();
             string error=(await errors).Trim();
             diagnostic?.Invoke(error);
-            if(diagnostic==null && error.Length>0 && process.ExitCode==0 && !strict && exe!=probe) log(error);
-            if(process.ExitCode!=0 || ((strict || exe==probe) && error.Length>0))
+            if(error.Length>0 && process.ExitCode==0 && !strict && (exe!=probe || allowProbeDiagnostics)) log(error);
+            if(process.ExitCode!=0 || ((strict || (exe==probe && !allowProbeDiagnostics)) && error.Length>0))
             {
                 log(error);
-                throw new IOException(error.Length>0 ? error[..Math.Min(450,error.Length)] : "Media tool failed with exit code "+process.ExitCode);
+                throw new IOException(MediaFailureMessage(error,process.ExitCode));
             }
         }
-        finally { Kill(); await process.WaitForExitAsync(); }
+        catch(OperationCanceledException) when(!token.IsCancellationRequested && limit.IsCancellationRequested)
+        {throw new TimeoutException(Path.GetFileName(exe)+" timed out while reading media.");}
+        finally
+        {
+            Kill();
+            await process.WaitForExitAsync();
+            // Do not dispose redirected streams while a diagnostic read is still active.
+            try { await errors; } catch(Exception ex){log("Media diagnostics drain: "+ex.Message);}
+        }
+    }
+
+    // Only the unique temporary filename owned by this operation is removed.
+    // Cancellation cannot interrupt cleanup; Windows may briefly retain a file handle.
+    internal static async Task DeletePartialAsync(string path,Action<string> log,Action<string>? delete=null,int retryMs=200)
+    {
+        delete??=File.Delete;
+        for(int attempt=0;;attempt++)
+        {
+            try
+            {
+                delete(path);
+                return;
+            }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
+            {
+                if(attempt==14)
+                {
+                    string message="Temporary output could not be removed: "+path+". Close any program using it and delete it manually.";
+                    log(message+" "+ex.Message);
+                    throw new IOException(message,ex);
+                }
+                await Task.Delay(retryMs);
+            }
+        }
     }
 
     internal async Task<string> One(Clip clip,Cut cut,string folder,OutputKind kind,PlaybackInfo info,
@@ -109,7 +165,7 @@ internal sealed partial class RangeExport(string ffmpeg,string probe,Action<stri
             (kind==OutputKind.Working?new Finishing():finish??new()).Plan(join).Duration;
         try
         {
-            var args=join!=null?Joined(clip.FullPath,join,kind,info,part,defaults??new(),finish??new(),Settings):Arguments(clip.FullPath,cut,kind,info.Interlaced,part,defaults,info.Audio!="No audio stream",info.Frame,finish,Settings);
+            var args=join!=null?Joined(clip.FullPath,join,kind,info,part,defaults??new(),finish??new(),Settings):Arguments(clip.FullPath,cut,kind,info.Interlaced,part,defaults,info.Audio!="No audio stream",info.Frame,finish,Settings,info.AudioRate);
             var clock=new ExportClock("Encoding",duration,progress);
             progress(new("Encoding",0));
             long lastCheck = Environment.TickCount64;

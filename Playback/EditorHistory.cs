@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace Studio;
 
-internal sealed record EditState(Cut[] Saved,int Index,Cut Draft,bool Dirty);
+internal sealed record EditState(Cut[] Saved,int Index,Cut Draft,bool Dirty,bool DefaultMarkOut=false);
 
 internal sealed class EditorHistory
 {

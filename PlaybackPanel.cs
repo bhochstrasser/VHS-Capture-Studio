@@ -17,7 +17,11 @@ public partial class MainWindow
     private Clip? movieClip;
     private bool movieReady, paused, atEnd, dragging, resumeAfterDrag, movieFull, showInfo;
     private bool? deinterlacing;
-    private double length, position, target;
+    private bool reversePlayback, updatingShuttle;
+    private int speedIndex;
+    private double CurrentEditTime => Transport.EditPosition(position,length,atEnd,reversePlayback);
+    private double length, probedLength, position, target;
+    private bool waitingForSessionFrame, sessionFileLoaded, sessionPositionRequested;
     private double? pendingPreview;
     private WindowState beforeScreen;
     private readonly DispatcherTimer scrubTimer = new() { Interval = TimeSpan.FromMilliseconds(55) };
@@ -27,6 +31,7 @@ public partial class MainWindow
     private void SetupPlayback()
     {
         SetupEditor();
+        ChapterMarkersToggle.IsChecked=prefs.ShowChapterMarkers;
         ShowPlayerPath();
         MovieVolume.Value = prefs.PlayerVolume;
         MovieVolume.ValueChanged += (_, _) =>
@@ -55,6 +60,15 @@ public partial class MainWindow
         PreviewMouseMove += (_, e) =>
         {
             if (movieFull && e.GetPosition(this).Y > ActualHeight - 90) RevealControls();
+        };
+        PlaybackSpeed.ValueChanged += (_, _) =>
+        {
+            if(updatingShuttle)return;
+            if(!movieReady || dragging || exporting!=null) { RenderShuttle();return; }
+            CancelShuttleReview();
+            speedIndex=(int)Math.Round(PlaybackSpeed.Value);
+            movie?.SetShuttle("speed",Transport.SpeedAt(speedIndex));
+            RenderShuttle();
         };
         PreviewKeyDown += PlayerKey;
     }
@@ -91,8 +105,14 @@ public partial class MainWindow
     {
         if (closing || movieClip != null || RecordingBusy || preview != null || !WorkspacePanel.IsVisible) return;
         var session = movie = new MpvSession(App.Log);
-        sourceFrame=default;
+        sourceFrame=default;sourceAudioRate=0;
         movieClip = clip;
+        openingSessionEditor=recordingSession!=null;
+        bool startPaused=openingSessionEditor;
+        double startAt=ActiveSessionView?.Position??0;
+        waitingForSessionFrame=startAt>0;
+        sessionFileLoaded=sessionPositionRequested=false;
+        if(startPaused)showInfo=false;
         PreviewOnlyFooter.Visibility = Visibility.Collapsed;
         FormatFooter.Text = "Reading source format…";
         WorkspaceHeader.Visibility = WorkspacePanel.Visibility = Visibility.Collapsed;
@@ -104,9 +124,16 @@ public partial class MainWindow
         VideoText.Text = "Reading metadata…";
         AudioText.Text = FormatText.Text = HoverTime.Text = "";
         ReceivePeaks(default);
-        position = length = 0;
-        movieReady = paused = atEnd = false;
+        length=probedLength=0;
+        position=startAt;
+        ResetChapters();
+        movieReady = atEnd = false;
+        reversePlayback=false;
+        speedIndex=0;
+        RenderShuttle();
+        paused=openingSessionEditor;
         deinterlacing = null;
+        ShowSessionHeader();
         UpdateInfoPanel();
         Notice("Opening recording…");
         RenderMovie();
@@ -125,7 +152,7 @@ public partial class MainWindow
             string exe = prefs.MpvPath;
             int volume = prefs.PlayerVolume;
             bool mute = prefs.PlayerMuted;
-            await Task.Run(() => session.Run(exe,handle,clip.FullPath,volume,mute));
+            await Task.Run(() => session.Run(exe,handle,clip.FullPath,volume,mute,startPaused,startAt));
         }
         catch (Exception ex)
         {
@@ -141,13 +168,18 @@ public partial class MainWindow
             var info = await Task.Run(() => PlaybackInfo.Read(tools,folder,clip.FullPath,session.Token));
             if (movie != session) return;
             FormatFooter.Text = info.Footer(clip.FullPath);
-            sourceFrame=info.Frame;
+            sourceFrame=info.Frame;sourceAudioRate=info.AudioRate;
             VideoText.Text = info.Video;
             FormatText.Text = info.Format;
             AudioText.Text = info.Audio;
             PreviewLook();
             RefreshOutput();
-            if (length <= 0) length = info.Duration;
+            probedLength=info.Duration;
+            if (length <= 0) length = probedLength;
+            RefreshDefaultMarkOut();
+            sourceChapters=info.ChapterList;
+            chapterMetadataReady=true;
+            RefreshChapters();
             if (deinterlacing == null && info.Interlaced is bool enabled)
             {
                 deinterlacing = enabled;
@@ -162,6 +194,7 @@ public partial class MainWindow
             App.Log("Playback metadata: " + ex.Message);
             VideoText.Text = "FFprobe metadata unavailable. Check Settings and logs.";
             AudioText.Text = "—";
+            ChapterInfoText.Text="Metadata unavailable";
         }
     }
 
@@ -186,14 +219,22 @@ public partial class MainWindow
 
     private void ReleaseMovie()
     {
+        ResetWaveform();
+        ResetSpectrum();
         peakTimer.Stop();
-        appliedAudio=appliedVideo=null;
+        appliedAudio=appliedVideo=null;sourceAudioRate=0;
+        ResetAudioFilterCheck();
         ReceivePeaks(default);
         filterTimer.Stop();
         playerTimeout.Stop();
         scrubTimer.Stop();
         hideTimer.Stop();
         dragging = movieReady = false;
+        waitingForSessionFrame=sessionFileLoaded=sessionPositionRequested=openingSessionEditor=false;
+        reversePlayback=false;
+        speedIndex=0;
+        RenderShuttle();
+        ResetChapters();
         pendingPreview = null;
         SeekBar.ReleaseMouseCapture();
         wavePending=waveCanceled=wavePlaying=false;
@@ -203,8 +244,10 @@ public partial class MainWindow
         old?.Dispose();
     }
 
-    private void ClosePlayer()
+    private void ClosePlayer(bool keepSession=false)
     {
+        if(!keepSession)ClearRecordingSession();
+        openingSessionEditor=false;
         if (movieClip == null) return;
         if (movieFull) ToggleScreen();
         ResetEditor();
@@ -216,16 +259,47 @@ public partial class MainWindow
 
     private void BackToFiles(object sender, RoutedEventArgs e)
     {
-        if(!CanLeaveEditor())return;
+        if(!CanLeaveSession(endSession:true))return;
         ClosePlayer();
         MarkTab(LibraryTab);
         Videos.Focus();
-        if (SelectedVideo is Clip selected) Videos.ScrollIntoView(selected);
+        if (SelectedVideos.Length>0) Videos.ScrollIntoView(SelectedVideos[0]);
     }
 
     private void ReceiveMovie(JsonElement message)
     {
         string Get(string key) => message.TryGetProperty(key,out var v) ? v.ToString() : "";
+        if(MpvSession.IsAudioFilterRequest(message)){AudioFilterResponse(message);return;}
+        if(Get("request_id")=="705")
+        {
+            if(!waitingForSessionFrame)return;
+            waitingForSessionFrame=false;
+            bool success=Get("error")=="success" && message.TryGetProperty("data",out var value) &&
+                value.ValueKind==JsonValueKind.Number && value.TryGetDouble(out _);
+            if(success)position=Math.Max(0,message.GetProperty("data").GetDouble());
+            MovieLoaded();
+            RenderMovie();
+            if(!success)Notice("Could not confirm the restored playhead. Check the current source time.");
+            else if(Math.Abs(position-(ActiveSessionView?.Position??position))>.25)
+                Notice("The source opened near the saved playhead. Check the current source time.");
+            return;
+        }
+        if(Get("request_id")=="704")
+        {
+            if(Get("error")!="success")
+            {
+                App.Log("mpv shuttle: "+message);
+                PauseMovie(true);
+                reversePlayback=false;
+                speedIndex=0;
+                atEnd=false;
+                movie?.Send("set_property","play-direction","forward");
+                movie?.Send("set_property","speed",1);
+                RenderMovie();
+                Notice("Playback direction or speed was rejected by mpv. Returned to normal playback; check Open logs.");
+            }
+            return;
+        }
         if(Get("request_id")=="703"){AudioTracksReady(message);return;}
         if(Get("request_id")=="702"){PreviewResponse(Get("error"));return;}
         if(Get("request_id")=="701")
@@ -239,11 +313,16 @@ public partial class MainWindow
                 ReceivePeaks(default);
                 return;
             case "file-loaded":
-                playerTimeout.Stop();
-                movieReady = true;
-                PreviewLook();
-                if (deinterlacing != null) SendDeint();
-                Notice("");
+                sessionFileLoaded=true;
+                if(waitingForSessionFrame) { Notice("Restoring source playhead…"); break; }
+                MovieLoaded();
+                break;
+            case "playback-restart":
+                if(!waitingForSessionFrame || !sessionFileLoaded || sessionPositionRequested)return;
+                // Query the actual clock after mpv finishes the startup seek.
+                // Do not overwrite a real displayed timestamp with a saved value.
+                sessionPositionRequested=true;
+                movie?.ReadSessionPosition();
                 break;
             case "end-file":
                 if (Get("reason") == "error") { PlayerError("mpv could not play this file. " + Get("file_error")); return; }
@@ -254,13 +333,31 @@ public partial class MainWindow
                 switch (Get("name"))
                 {
                     case "duration" when data.ValueKind == JsonValueKind.Number:
-                        if (data.GetDouble() > 0) length = data.GetDouble();
+                        if (data.GetDouble() > 0 && double.IsFinite(data.GetDouble()))
+                        {
+                            length=data.GetDouble();
+                            RefreshDefaultMarkOut();
+                        }
+                        RefreshChapters();
                         break;
                     case "time-pos" when data.ValueKind == JsonValueKind.Number:
-                        if (!dragging) { position = Math.Max(0,data.GetDouble()); PreviewPosition(); EndReview(); DrawTimeline(); }
+                        if (!dragging)
+                        {
+                            position = Math.Max(0,data.GetDouble());
+                            if(waitingForSessionFrame && sessionFileLoaded && !sessionPositionRequested &&
+                               ActiveSessionView is RecordingViewState saved && Math.Abs(position-saved.Position)<.10)
+                            {
+                                sessionPositionRequested=true;
+                                movie?.ReadSessionPosition();
+                            }
+                            PreviewPosition(); EndReview(); DrawTimeline();
+                        }
                         return;
                     case "pause": paused = data.ValueKind == JsonValueKind.True; break;
-                    case "eof-reached": atEnd = data.ValueKind == JsonValueKind.True; break;
+                    case "eof-reached":
+                        atEnd = data.ValueKind == JsonValueKind.True;
+                        if(atEnd && reversePlayback && !paused)PauseMovie(true);
+                        break;
                     case "mute": prefs.PlayerMuted = data.ValueKind == JsonValueKind.True; break;
                     case "deinterlace":
                         if (!movieReady) break;
@@ -280,14 +377,30 @@ public partial class MainWindow
         RenderMovie();
     }
 
+    private void MovieLoaded()
+    {
+        playerTimeout.Stop();
+        movieReady=true;
+        PreviewLook();
+        if(deinterlacing!=null)SendDeint();
+        Notice("");
+    }
+
     private void RenderMovie()
     {
+        if(openingSessionEditor && movieReady && length>0)
+        {
+            openingSessionEditor=false;
+            if(!editing)ToggleEditor(this,new RoutedEventArgs());
+        }
+        UpdateSessionSourceButton();
         bool metering=movieReady && !paused && !atEnd && !dragging && AudioText.Text!="No audio stream";
         if(peakTimer.IsEnabled && !metering)ReceivePeaks(default);
         peakTimer.IsEnabled=metering;
         EditButton.IsEnabled=editing || movieReady && length>0;
         if(editing && atEnd && rangePreview) CancelPreviewRange();
         PlayPause.Content = atEnd ? "Replay" : paused || !movieReady ? "Play" : "Pause";
+        RenderShuttle();
         MovieMute.Content = prefs.PlayerMuted ? "Unmute" : "Mute";
         MovieVolume.ToolTip = prefs.PlayerVolume + "%";
         PlaybackKeys.IsEnabled = MovieVolume.IsEnabled = MovieMute.IsEnabled = ScreenButton.IsEnabled = DeintButton.IsEnabled = movieReady;
@@ -306,6 +419,7 @@ public partial class MainWindow
         ProgressFill.Width = x;
         HeadOffset.X = x - 6.5;
         DrawRange();
+        UpdateChapterPosition(t);
     }
 
     private void TimelineSize(object sender, SizeChangedEventArgs e) => DrawTimeline();
@@ -364,11 +478,70 @@ public partial class MainWindow
         movie?.Send("set_property","pause",value);
     }
 
+    private void RenderShuttle()
+    {
+        updatingShuttle=true;
+        try
+        {
+            ShuttleControls.IsEnabled=movieReady;
+            DirectionButton.Content=reversePlayback?"◀ Rev":"▶ Fwd";
+            DirectionButton.ToolTip=movieClip!=null && RangeExport.IsVob(movieClip.FullPath)
+                ?"Continuous reverse playback may be unreliable with VOB files. Remux to MKV for improved reverse navigation without re-encoding."
+                :"Toggle forward / reverse playback";
+            DirectionButton.SetResourceReference(ForegroundProperty,reversePlayback?"Accent":"Ink");
+            PlaybackSpeed.Value=speedIndex;
+            SpeedLabel.Text=Transport.SpeedAt(speedIndex)+"×";
+        }
+        finally { updatingShuttle=false; }
+    }
+
+    // User-initiated shuttle changes end bounded previews and replacement auditions.
+    private void CancelShuttleReview()
+    {
+        if(rangePreview || reviewUntil.HasValue || wavePending || wavePlaying)PauseMovie(true);
+        CancelPreviewRange();
+        reviewUntil=null;
+        StopWave();
+    }
+
+    private void SetShuttleDirection(bool reverse)
+    {
+        if(reversePlayback==reverse)return;
+        bool boundary=atEnd;
+        double restart=reversePlayback?0:position>0 && position<length?position:Transport.ReplayStart(length,true);
+        reversePlayback=reverse;
+        atEnd=false;
+        if(boundary)PauseMovie(true);
+        movie?.SetShuttle("play-direction",reverse?"backward":"forward");
+        if(boundary)movie?.Send(Transport.Seek(restart,true));
+    }
+
+    private void ToggleDirection(object sender,RoutedEventArgs e)
+    {
+        if(!movieReady || dragging || exporting!=null)return;
+        CancelShuttleReview();
+        ResetMarkPosition();
+        SetShuttleDirection(!reversePlayback);
+        RenderMovie();
+    }
+
+    // Bounded previews and audio reviews always use chronological 1× playback.
+    private void NormalShuttle()
+    {
+        SetShuttleDirection(false);
+        if(speedIndex!=0)
+        {
+            speedIndex=0;
+            movie?.SetShuttle("speed",1);
+        }
+        RenderShuttle();
+    }
+
     private void TogglePlay()
     {
         if (!movieReady || dragging) return;
         CancelPreviewRange();
-        if (atEnd) { ResetMarkPosition(); movie?.Send(Transport.Seek(0,true)); atEnd = false; PauseMovie(false); }
+        if (atEnd) { ResetMarkPosition(); movie?.Send(Transport.Seek(Transport.ReplayStart(length,reversePlayback),true)); atEnd = false; PauseMovie(false); }
         else PauseMovie(!paused);
     }
 
@@ -378,14 +551,25 @@ public partial class MainWindow
         if (exporting==null && movieReady && e.ClickCount == 2) ToggleScreen();
     }
     private void SkipClick(object sender, RoutedEventArgs e) => Jump(int.Parse((string)((Button)sender).Tag,CultureInfo.InvariantCulture));
-    private void Jump(int seconds) { ResetMarkPosition(); CancelPreviewRange(); movie?.Send("seek",seconds,"relative+exact"); }
-    private void StepClick(object sender, RoutedEventArgs e) => Step((string)((Button)sender).Tag == "1");
-    private void Step(bool forward)
+    private void Jump(int seconds)
     {
         ResetMarkPosition();
         CancelPreviewRange();
+        if(reversePlayback)movie?.Send(Transport.Seek(Math.Clamp(CurrentEditTime+seconds,0,length),true));
+        else movie?.Send("seek",seconds,"relative+exact");
+    }
+    private void StepClick(object sender, RoutedEventArgs e) => Step((string)((Button)sender).Tag == "1");
+    private void Step(bool forward)
+    {
+        if(!movieReady || dragging || exporting!=null)return;
+        ResetMarkPosition();
+        CancelShuttleReview();
         PauseMovie(true);
-        movie?.Send(forward ? "frame-step" : "frame-back-step");
+        // The previous/next buttons are chronological, even after reverse play.
+        // Keep the selected multiplier and issue a single counted mpv command.
+        SetShuttleDirection(false);
+        movie?.Send(Transport.FrameStep(forward,speedIndex));
+        RenderMovie();
     }
 
     private void SendDeint() => movie?.Send("set_property","deinterlace",deinterlacing == true ? "yes" : "no");
@@ -445,6 +629,10 @@ public partial class MainWindow
 
     private void PlayerKey(object sender, KeyEventArgs e)
     {
+        // Numeric fields own Enter/Escape and normal text editing keys.
+        if(PlaybackSpeed.IsKeyboardFocusWithin && (e.Key is Key.Left or Key.Right or Key.Up or Key.Down or Key.Home or Key.End or Key.PageUp or Key.PageDown))return;
+        if(SessionSources.IsKeyboardFocusWithin || SessionSources.IsDropDownOpen)return;
+        if(restoring && Keyboard.FocusedElement is TextBox field && adjustmentFields.ContainsValue(field))return;
         if(restoring && !movieFull && !showInfo)
         {
             if(EdgeChoice.IsDropDownOpen || RestoreMode.IsDropDownOpen || PresetList.IsDropDownOpen)return;
@@ -459,7 +647,7 @@ public partial class MainWindow
         }
         if (movieClip == null || (Keyboard.Modifiers & (ModifierKeys.Alt | ModifierKeys.Control | ModifierKeys.Windows)) != 0) return;
         if(exporting!=null)return;
-        if(CutName.IsKeyboardFocusWithin || e.OriginalSource is TextBox)
+        if(CutName.IsKeyboardFocusWithin || e.OriginalSource is TextBox || Keyboard.FocusedElement is TextBox)
         {
             if(e.Key==Key.Escape || e.Key==Key.Enter){e.Handled=true;PlayerPage.Focus();}
             return;
@@ -475,6 +663,12 @@ public partial class MainWindow
         int jump = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 10 : 1;
         switch (e.Key)
         {
+            case Key.OemPlus or Key.Add when audioToolsActive && waveform!=null && WaveformGraph.IsVisible:
+                if(WaveformZoomIn.IsEnabled)WaveformNavigate(WaveformZoomIn,e);
+                break;
+            case Key.OemMinus or Key.Subtract when audioToolsActive && waveform!=null && WaveformGraph.IsVisible:
+                if(WaveformZoomOut.IsEnabled)WaveformNavigate(WaveformZoomOut,e);
+                break;
             case Key.I when SectionsBox.IsVisible && SectionsBox.IsExpanded && !sectionLocked:
                 SectionIn.Text=Transport.Clock(position);break;
             case Key.O when SectionsBox.IsVisible && SectionsBox.IsExpanded && !sectionLocked:

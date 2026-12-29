@@ -12,7 +12,7 @@ internal sealed record Cut(string Name,double Start,double End)
 {
     public Restoration? Custom { get; init; }
     public bool Bypass { get; init; }
-    internal Restoration Effective(Restoration defaults)=>Bypass ? new() : Custom ?? defaults;
+    internal Restoration Effective(Restoration defaults)=>Bypass ? new() : (Custom ?? defaults).ResolveMapping(defaults);
     [System.Text.Json.Serialization.JsonIgnore]
     public string Timing => $"{Transport.Clock(Start)} – {Transport.Clock(End)}";
     [System.Text.Json.Serialization.JsonIgnore]
@@ -31,6 +31,15 @@ internal sealed record Cut(string Name,double Start,double End)
 
 internal static class Edits
 {
+    // A new range defaults to the common playable/probed endpoint. The
+    // two duration reports can arrive in either order and differ slightly.
+    internal static double DefaultEnd(double playback,double probed)
+    {
+        bool validPlayback=double.IsFinite(playback) && playback>0;
+        bool validProbe=double.IsFinite(probed) && probed>0;
+        return validPlayback ? (validProbe?Math.Min(playback,probed):playback) : (validProbe?probed:0);
+    }
+
     internal static string Key(Clip clip) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
         FormattableString.Invariant($"{clip.FullPath.ToUpperInvariant()}|{clip.Bytes}|{clip.Modified.ToUniversalTime().Ticks}"))));
     internal static void CheckSource(Clip clip)

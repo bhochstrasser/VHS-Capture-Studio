@@ -107,7 +107,7 @@ public partial class MainWindow : Window
             return;
         }
         if (!ConfirmDiscard()) { e.Cancel = true; return; }
-        if(!CanLeaveEditor()) { e.Cancel=true; return; }
+        if(!CanLeaveSession(endSession:true)) { e.Cancel=true; return; }
         closing = true;
         ClosePlayer();
         gainTimer.Stop();
@@ -170,6 +170,10 @@ public partial class MainWindow : Window
     {
         prefs.Light = !prefs.Light;
         ApplyTheme();
+        ChapterTicks.InvalidateVisual();
+        WaveformGraph.InvalidateVisual();
+        EqCurve.InvalidateVisual();
+        SpectrumGraph.InvalidateVisual();
         Save();
     }
 
@@ -259,6 +263,7 @@ public partial class MainWindow : Window
             Videos.UnselectAll();
             Videos.ItemsSource = null;
             Play.IsEnabled = ExternalButton.IsEnabled = Browse.IsEnabled = false;
+            RemuxVobButton.Visibility = Visibility.Collapsed;
             Summary.Text = "";
             Summary.ToolTip = null;
             FreeSpace.Text = "—";
@@ -354,12 +359,29 @@ public partial class MainWindow : Window
 
     private void ShowLogs(object sender, RoutedEventArgs e) => Launch(App.Logs, true);
     private void OpenFolder(object sender, RoutedEventArgs e) => Launch(CurrentPath, true);
-    private Clip? SelectedVideo => Workspace.SelectedRow(Videos.Items,Videos.SelectedIndex,Videos.SelectedItem);
-    private void SelectClip(object sender, SelectionChangedEventArgs e) =>
-        Play.IsEnabled = ExternalButton.IsEnabled = SelectedVideo != null;
+    private Clip[] SelectedVideos => Workspace.SelectedRows(Videos.Items,Videos.SelectedItems);
+    private Clip? SelectedVideo => Videos.SelectedItems.Count==1
+        ? Workspace.SelectedRow(Videos.Items,Videos.SelectedIndex,Videos.SelectedItem):null;
+
+    private void SelectClip(object sender, SelectionChangedEventArgs e)
+    {
+        var selected=SelectedVideos;
+        bool multi=selected.Length>1;
+        bool supported=multi && RecordingSession.Supports(selected);
+        Play.IsEnabled=selected.Length==1 || supported;
+        ExternalButton.IsEnabled=selected.Length==1;
+        Play.Content=multi?$"Edit {selected.Length} recordings":"Play selected";
+        Play.ToolTip=multi && !supported?"Multi-recording editing supports MKV, MP4 and standalone VOB files.":
+            "Play one recording or edit selected MKV/MP4/VOB files (Enter).";
+        if(RemuxVobButton!=null)RemuxVobButton.Visibility=selected.Length==1 && RangeExport.IsVob(selected[0].FullPath)
+            ?Visibility.Visible:Visibility.Collapsed;
+    }
+
     private void OpenClip(object sender, RoutedEventArgs e)
     {
-        if (SelectedVideo is Clip clip) StartPlayer(clip);
+        var selected=SelectedVideos;
+        if(selected.Length==1)StartPlayer(selected[0]);
+        else if(selected.Length>1 && RecordingSession.Supports(selected))OpenRecordingSession(selected);
     }
     private void DoubleClickClip(object sender, MouseButtonEventArgs e)
     {
@@ -367,6 +389,12 @@ public partial class MainWindow : Window
             ItemsControl.ContainerFromElement(Videos, source) is ListBoxItem row &&
             Videos.ItemContainerGenerator.ItemFromContainer(row) is Clip clip)
         {
+            if(Videos.SelectedItems.Count>1 && Videos.SelectedItems.Contains(clip))
+            {
+                OpenClip(sender,e);
+                return;
+            }
+            Videos.UnselectAll();
             Videos.SelectedItem = clip;
             if (ReferenceEquals(SelectedVideo,clip)) StartPlayer(clip);
         }

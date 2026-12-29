@@ -14,7 +14,10 @@ public partial class MainWindow
 {
     private bool editing, draftChanged, loadingRange, rangePreview, previewStarted, editReadFailed;
     private double pointIn,pointOut;
+    private bool defaultMarkOut;
+    private double DefaultMarkOut=>Edits.DefaultEnd(length,probedLength);
     private int selectedRange=-1;
+    private int rangeWheelRemainder;
     private List<Cut> cuts=new();
     private CancellationTokenSource? exporting;
     private string ProjectPath => Path.Combine(App.Home,"Edits",Edits.Key(movieClip!)+".json");
@@ -38,7 +41,7 @@ public partial class MainWindow
 
     private void ResetEditor()
     {
-        editing=draftChanged=editReadFailed=false;
+        editing=draftChanged=editReadFailed=defaultMarkOut=false;
         ResetAudioTools();
         ResetScan();
         ResetRestoration();
@@ -50,6 +53,9 @@ public partial class MainWindow
         ShowExports.Visibility=Visibility.Collapsed;
         EditStatus.Text="";
         RangeList.ItemsSource=null;
+        rangeWheelRemainder=0;
+        selectedRange=-1;
+        excluded.Clear();
         cuts=new();
     }
 
@@ -57,7 +63,8 @@ public partial class MainWindow
     {
         if(editing)
         {
-            if(!CanLeaveEditor())return;
+            if(!CanLeaveSession())return;
+            RememberSessionView();
             ResetEditor();
         }
         else
@@ -74,9 +81,13 @@ public partial class MainWindow
             JoinName.Text=stem[..Math.Min(stem.Length,125)]+"_joined";
             EditButton.Content="Close editor";
             try { Edits.CheckSource(movieClip); recordingLook=Restoration.Read(LookPath).GetValueOrDefault("Recording")??new(); cuts=Edits.Read(ProjectPath); Edits.Validate(cuts,length); }
-            catch(Exception ex) { editReadFailed=true; EditStatus.Text="Editing unavailable. "+ex.Message; }
+            catch(Exception ex) { editReadFailed=true; cuts=new(); EditStatus.Text="Editing unavailable. "+ex.Message; }
+            var view=ActiveSessionView;
+            if(view!=null && !editReadFailed)
+                excluded.UnionWith(view.ExcludedIn(cuts));
+            loadingRange=true;
             RangeList.ItemsSource=cuts;
-            LoadRange(-1);
+            LoadRange(editReadFailed?-1:view?.SelectedIndex(cuts)??-1);
         }
         UpdateInfoPanel();
         PlayerPage.Focus();
@@ -87,6 +98,7 @@ public partial class MainWindow
         CancelPreviewRange();
         loadingRange=true;
         selectedRange=index;
+        defaultMarkOut=index<0;
         RangeList.SelectedIndex=index;
         if(index>=0)
         {
@@ -105,16 +117,47 @@ public partial class MainWindow
             do {name=$"{stem}_{n++:00}";} while(cuts.Any(x=>x.Name.Equals(name,StringComparison.OrdinalIgnoreCase)));
             CutName.Text=name;
             pointIn=0;
-            pointOut=length;
+            pointOut=DefaultMarkOut;
         }
         LoadLookDraft(index>=0?cuts[index]:null);
         loadingRange=draftChanged=false;
         RenderRange();
     }
 
+    // Follow duration refinements only for an unsaved, untouched end mark.
+    // Naming/restoration changes and Mark In do not turn it into a fixed end.
+    private void RefreshDefaultMarkOut()
+    {
+        if(!editing || selectedRange>=0 || !defaultMarkOut || pointOut==DefaultMarkOut)return;
+        pointOut=DefaultMarkOut;
+        RenderRange();
+    }
+
     private void NewRange(object sender,RoutedEventArgs e)
     {
         if(CanLeaveEditor()){ LoadRange(-1); EditStatus.Text=""; }
+    }
+
+    private void RangeMouseWheel(object sender,MouseWheelEventArgs e)
+    {
+        // A saved-range row is much taller than a normal text line. Use one
+        // logical item per 120-unit wheel detent, independent of system line count.
+        if(RangeList.Template.FindName("RangeScroll",RangeList) is not ScrollViewer scroll || scroll.ScrollableHeight<=0)
+        {
+            rangeWheelRemainder=0;
+            return; // Let the surrounding panel scroll if the list fits.
+        }
+        if(rangeWheelRemainder!=0 && Math.Sign(rangeWheelRemainder)!=Math.Sign(e.Delta))
+            rangeWheelRemainder=0;
+        rangeWheelRemainder+=e.Delta;
+        int detents=rangeWheelRemainder/120;
+        rangeWheelRemainder%=120;
+        for(int i=0;i<Math.Abs(detents);i++)
+        {
+            if(detents>0)scroll.LineUp();
+            else scroll.LineDown();
+        }
+        e.Handled=true; // Keep the wheel inside the list, including at its ends.
     }
 
     private void RangeSelected(object sender,SelectionChangedEventArgs e)
@@ -144,10 +187,10 @@ public partial class MainWindow
         if(editReadFailed || !movieReady || dragging || !editing || movieFull || exporting!=null)return;
         CancelPreviewRange();
         PauseMovie(true);
-        double t=Math.Clamp(atEnd?length:position,0,length);
-        if((start?pointIn:pointOut)==t)return;
+        double t=CurrentEditTime;
+        if((start?pointIn:pointOut)==t && (start || !defaultMarkOut))return;
         history.Remember(Snapshot());
-        if(start) pointIn=t; else pointOut=t;
+        if(start) pointIn=t; else { pointOut=t; defaultMarkOut=false; }
         draftChanged=true;
         EditStatus.Text="";
         RenderRange();
@@ -186,6 +229,7 @@ public partial class MainWindow
 
     private void DrawRange()
     {
+        DrawWaveformHead();
         if(audioToolsActive || !editing || movieFull || pointOut<=pointIn || length<=0)
         {SelectionBand.Visibility=Visibility.Collapsed;return;}
         double scale=SeekBar.ActualWidth/length;
@@ -213,7 +257,7 @@ public partial class MainWindow
         CommitRanges(list,-1);
     }
 
-    private void CommitRanges(List<Cut> list,int index)
+    private bool CommitRanges(List<Cut> list,int index)
     {
         try
         {
@@ -226,8 +270,9 @@ public partial class MainWindow
             RangeList.ItemsSource=cuts;
             LoadRange(index);
             EditStatus.Text=index<0?"Range removed.":"Saved. Choose New range to mark another clip.";
+            return true;
         }
-        catch(Exception ex){Notify(ex.Message);}
+        catch(Exception ex){Notify(ex.Message);return false;}
     }
 
     private void CancelPreviewRange()
@@ -239,6 +284,8 @@ public partial class MainWindow
     private void PreviewRange(object sender,RoutedEventArgs e)
     {
         if(rangePreview){CancelPreviewRange();PauseMovie(true);return;}
+        PauseMovie(true);
+        NormalShuttle();
         SeekPoint(pointIn);
         rangePreview=true;
         PreviewRangeButton.Content="Stop";
@@ -297,11 +344,11 @@ public partial class MainWindow
         // Check the entire selection before pausing playback or asking about replacements.
         foreach (var cut in batch)
         {
-            if (!RangeExport.MatchesSource(clip.FullPath, RangeExport.Destination(folder,cut,kind))) continue;
-            string name = Path.GetFileName(clip.FullPath);
+            if (ProtectedInput(RangeExport.Destination(folder,cut,kind)) is not Clip protectedClip) continue;
+            string name = protectedClip.Name;
             string field = join == null ? "output name for this range" : "joined output name";
             EditStatus.Text = $"Export blocked. This would overwrite {name}.";
-            MessageBox.Show(this, $"This export would overwrite the original recording.\n{clip.FullPath}\n\n" +
+            MessageBox.Show(this, $"This export would overwrite a source recording.\n{protectedClip.FullPath}\n\n" +
                 $"Choose another output folder, change the {field}, or select a format with a different extension. " +
                 "No files were written.",
                 "Source recording protected", MessageBoxButton.OK, MessageBoxImage.Warning);

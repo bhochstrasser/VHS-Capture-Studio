@@ -33,6 +33,16 @@ public static class Workspace
         index>=0 && index<rows.Count && selected is Clip clip && ReferenceEquals(rows[index],clip)
             ? clip : null;
 
+    // Snapshot selection in the current visible sort order. Reject stale rows
+    // rather than silently opening a partial or previous-folder selection.
+    internal static Clip[] SelectedRows(System.Collections.IList rows,System.Collections.IList selected)
+    {
+        var wanted=new HashSet<Clip>(selected.OfType<Clip>());
+        if(wanted.Count!=selected.Count)return [];
+        var ordered=rows.OfType<Clip>().Where(wanted.Contains).ToArray();
+        return ordered.Length==wanted.Count?ordered:[];
+    }
+
     public static readonly string[] Folders = { "Test Videos", "Captures", "Exports" };
     private static readonly HashSet<string> Extensions = new(StringComparer.OrdinalIgnoreCase)
         { ".mkv", ".avi", ".mp4", ".mov", ".mpg", ".mpeg", ".wmv", ".m4v", ".ts", ".vob", ".dv", ".m2ts" };

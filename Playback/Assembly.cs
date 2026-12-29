@@ -91,6 +91,12 @@ internal sealed partial class RangeExport
 {
     // Independent input seeks let ranges overlap or play in any order. Encode only once.
     internal static List<string> Joined(string path,Cut[] cuts,OutputKind kind,PlaybackInfo info, string output,Restoration defaults,Finishing finish,OutputSettings? options=null)
+        =>JoinedCore(cuts.Select(_=>path).ToArray(),cuts,kind,info,output,cuts.Select(c=>c.Effective(defaults)).ToArray(),finish,options);
+
+    // Session export has independently validated compatible source properties.
+    // Pass the exact source and effective restoration for each ordered entry.
+    private static List<string> JoinedCore(string[] paths,Cut[] cuts,OutputKind kind,PlaybackInfo info,string output,
+        Restoration[] looks,Finishing finish,OutputSettings? options,bool session=false)
     {
         bool audio=info.Audio!="No audio stream",working=kind==OutputKind.Working;
         var source=info.Frame;
@@ -101,7 +107,6 @@ internal sealed partial class RangeExport
         if(working)finish=new();
         var (edges,total,_)=finish.Plan(cuts);
         bool blend=finish.Cross && finish.Between>0;
-        var looks=cuts.Select(c=>c.Effective(defaults)).ToArray();
         var sizes=looks.Select(r=>working?source:Edges.Resolve(r,source).Output).ToArray();
         var canvas=sizes.All(s=>s==sizes[0])?sizes[0]:source;
         var mode=options?.Scan??ScanMode.Auto;
@@ -112,18 +117,25 @@ internal sealed partial class RangeExport
         for(int i=0;i<cuts.Length;i++)
         {
             var c=cuts[i];
-            c.Validate(info.Duration>0?info.Duration+.25:double.MaxValue);
+            c.Validate(session?double.MaxValue:info.Duration>0?info.Duration+.25:double.MaxValue);
             double duration=c.End-c.Start;
 
             string d=Seconds(duration);
-            args.AddRange(["-ss",Seconds(c.Start),"-t",d,"-i",path]);
+            if(session)AssemblyWindow(args,paths[i],c);
+            else args.AddRange(["-ss",Seconds(c.Start),"-t",d]);
+            args.AddRange(["-i",paths[i]]);
             var v=new List<string>();
             var a=new List<string>{"aresample=async=1:first_pts=0"};
+            if(session && IsVob(paths[i]))
+            {
+                v.Add(VobVideoStart(c));
+                a.Add(VobAudioStart(c));
+            }
             if(!working)
             {
                 if(Deinterlace(info.Interlaced,mode) is {Length:>0} deint)v.Add(deint.Replace("fps=source_fps","fps="+fps));
                 if(looks[i].Video(source) is {Length:>0} filters)v.Add(filters);
-                if(looks[i].Audio() is {Length:>0} sound)a.Add(sound);
+                if(audio && looks[i].Audio(sampleRate:info.AudioRate,includeCleanup:true) is {Length:>0} sound)a.Add(sound);
                 if(sizes[i]!=canvas)
                 {
                     double ratio=sizes[i].Aspect/canvas.Aspect;
@@ -132,6 +144,16 @@ internal sealed partial class RangeExport
                     v.Add($"settb=AVTB,scale={w}:{h},pad={canvas.Width}:{canvas.Height}:(ow-iw)/2:(oh-ih)/2:black");
                 }
                 v.Add(Invariant($"setsar={canvas.Aspect*canvas.Height/canvas.Width:0.############}:max=10000,format=yuv420p"));
+            }
+            if(session && working)
+                v.Add(Invariant($"setsar={source.Aspect*source.Height/source.Width:0.############}:max=10000,format={info.PixelFormat}"));
+            if(audio && (session || (!working && looks.Any(r=>r.StereoMapping))))
+            {
+                // A channel mapping override can expand mono to stereo. Make
+                // every MP4 input use the same layout; lossless retains layout.
+                bool stereo=info.AudioChannels==2 || (!working && looks.Any(r=>r.StereoMapping));
+                string layout=stereo?"stereo":"mono";
+                a.Add(session?$"aformat=sample_rates={info.AudioRate}:channel_layouts={layout}":$"aformat=channel_layouts={layout}");
             }
             v.Add("trim=duration="+d+",setpts=PTS-STARTPTS");
             if(blend)
@@ -187,8 +209,16 @@ internal sealed partial class RangeExport
         var audioMap=audio?Map("audio",true):"";
         args.AddRange(["-filter_complex",string.Join(";",graph),"-map",videoMap]);
         if(audio)args.AddRange(["-map",audioMap]);
-        args.AddRange(["-t",Seconds(total),"-map_chapters","-1","-map_metadata","-1","-fps_mode",working?"passthrough":"cfr"]);
+        // Each lossless assembly input already has its own bounded seek and
+        // trim. Concat can round segment endpoints up to a frame boundary,
+        // so capping the aggregate duration can discard the last selected frame.
+        // Keep the source's nominal frame clock explicit without an fps filter.
+        if(session && working)
+            args.AddRange(["-enc_time_base:v",Invariant($"1/{info.SourceRate:R}")]);
+        else args.AddRange(["-t",Seconds(total)]);
+        args.AddRange(["-map_chapters","-1","-map_metadata","-1","-fps_mode",working?"passthrough":"cfr"]);
         AddEncoder(args,kind,options);
+        if(session && working)args.AddRange(["-pix_fmt",info.PixelFormat]);
         args.Add(output);
         return args;
     }

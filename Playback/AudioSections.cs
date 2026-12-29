@@ -27,6 +27,7 @@ internal sealed record SoundSection(string Name,double In,double Out,string Mode
             if(item==null || !Keys.Contains(item.Mode)||item.Filter==null||!double.IsFinite(item.In)||!double.IsFinite(item.Out)||
                item.In<end||item.Out-item.In<.0999999||item.Out>duration+.001)
                 throw new InvalidDataException("Sections must be separate, within the movie and at least 0.1 s long.");
+            item.Filter.ValidateNoise();
             if(item.Policy is not ("Stack" or "Override" or "Bypass") || item.Fade is not (10 or 50 or 100 or 250 or 500 or 1000))
                 throw new InvalidDataException("Invalid section policy or fade.");
             if(item.Extra==null || item.Extra.Any(m=>!Keys.Take(8).Contains(m)) || item.Extra.Length>0 && Array.IndexOf(Keys,item.Mode)>=8)
@@ -55,7 +56,9 @@ internal sealed partial class RangeExport
         }
         levels??=new Restoration();
         string map=new Restoration(Mapping:levels.Mapping).Audio();
-        string finish=new Restoration(Gain:levels.Gain,Limiter:levels.Limiter).Audio();
+        // Silence is authoritative: do not run section processors that can add noise.
+        if(levels.Mapping==AudioMapping.Silence)jobs=[];
+        string finish=levels.Mapping==AudioMapping.Silence?"":new Restoration(Gain:levels.Gain,Limiter:levels.Limiter,Eq:levels.Eq).Audio(sampleRate:48000);
         if(jobs.Length==0 && map=="" && finish=="")throw new IOException("No enabled section here. Move to a section first.");
         if(consent!=null)consent.Check(dest);
         else if(File.Exists(dest))throw new IOException("Choose a new filename.");

@@ -15,7 +15,17 @@ void Check(bool ok, string name)
 try
 {
     WorkspaceSelectionChecks.Run(Check);
+    SessionAssemblyChecks.Run(Check);
+    await SessionAssemblyExportChecks.Run(Check,temp.FullName);
+    VobChecks.Run(Check);
+    await VobChecks.RunMedia(Check,temp.FullName);
+    DvdChecks.Run(Check,temp.FullName);
+    ChapterChecks.Run(Check);
     await AudioToolsChecks.Run(Check,temp.FullName);
+    await WaveformChecks.Run(Check,temp.FullName);
+    MonitorViewportChecks.Run(Check);
+    EqualizerChecks.Run(Check,temp.FullName);
+    await SpectrumChecks.Run(Check,temp.FullName);
     var p = Preferences.Load(file, out string? warning);
     Check(!p.Light && p.Root == null && warning == null && p.Folder == 0, "First launch defaults");
     var routes=new Preferences{Root=root};
@@ -26,6 +36,28 @@ try
     var loaded=Preferences.Load(file,out _);
     Check(loaded.Folder==3 && loaded.ExportFolder()==routes.OutputFolder,
         "Shared output folder persists for MKV and MP4");
+    Check(loaded.AssemblyOutputFolder==null && loaded.AssemblyExportFolder()==loaded.ExportFolder(),"Old settings default assembly destination to normal exports");
+    string assemblyFolder=Directory.CreateDirectory(Path.Combine(temp.FullName,"Assembly folder")).FullName;
+    loaded.SetAssemblyOutputFolder(assemblyFolder+Path.DirectorySeparatorChar);
+    loaded.Save(file);
+    loaded=Preferences.Load(file,out _);
+    Check(loaded.AssemblyOutputFolder==assemblyFolder && loaded.AssemblyExportFolder()==assemblyFolder &&
+          loaded.ExportFolder()==routes.OutputFolder && loaded.Folder==3,"Assembly destination persists independently of workspace and normal export folder");
+    loaded.SetAssemblyExportSize(840,1100);
+    loaded.Save(file);loaded=Preferences.Load(file,out _);
+    Check(loaded.AssemblyExportSize(1920,1440)==(840d,1100d)&&loaded.Width==1100&&loaded.Height==700,
+        "Assembly export dimensions persist independently of main window");
+    Check(loaded.AssemblyExportSize(800,600)==(800d,600d)&&loaded.AssemblyExportHeight==1100,
+        "Assembly size clamps to smaller work area without discarding stored size");
+    loaded.SetAssemblyExportSize(double.NaN,-1);
+    Check(loaded.AssemblyExportSize(1920,1080)==(620d,720d),"Invalid dimensions restore defaults");
+    Directory.Delete(assemblyFolder);
+    Check(loaded.AssemblyExportFolder()==loaded.ExportFolder() && loaded.AssemblyOutputFolder==assemblyFolder,
+          "Unavailable assembly destination falls back without forgetting the remembered path");
+    Directory.CreateDirectory(assemblyFolder);
+    Check(loaded.AssemblyExportFolder()==assemblyFolder,"Reconnected assembly folder resumes");
+    loaded.SetAssemblyOutputFolder("relative");
+    Check(loaded.AssemblyOutputFolder==null && loaded.AssemblyExportFolder()==loaded.ExportFolder(),"Reject relative assembly destination");
     var lowWriter=new RangeExport("","",_=>{}){Space=path=>path==routes.OutputFolder ? 0 : long.MaxValue};
     try { lowWriter.CheckSpace(loaded.ExportFolder()); throw new Exception("Expected low space guard"); }
     catch(IOException){Check(true,"Check custom destination free space");}
@@ -141,6 +173,20 @@ try
     Check(MediaTools.Locate("ffmpeg", null, temp.FullName, bin) == fake, "Tool search with spaces");
     Check(MediaTools.Locate("ffmpeg", root, temp.FullName, bin) == null, "Explicit folder takes precedence");
     Check(MediaTools.Locate("ffmpeg", null, temp.FullName, ".") == null, "Skip implicit working directory");
+    string localApp = Path.Combine(temp.FullName, "Local build");
+    string installedApp = Path.Combine(temp.FullName, "Installed app");
+    string localBundle = Directory.CreateDirectory(Path.Combine(localApp, "Tools", "FFmpeg")).FullName;
+    string installedBundle = Directory.CreateDirectory(Path.Combine(installedApp, "Tools", "FFmpeg")).FullName;
+    Check(MediaTools.FindBundledFolder(localApp, installedApp) == null, "Missing bundled tools do not select PATH");
+    File.WriteAllText(Path.Combine(localBundle, "ffmpeg.exe"), "");
+    File.WriteAllText(Path.Combine(installedBundle, "ffmpeg.exe"), "");
+    File.WriteAllText(Path.Combine(installedBundle, "ffprobe.exe"), "");
+    Check(MediaTools.FindBundledFolder(localApp, installedApp) == installedBundle, "Incomplete local bundle falls back to installed pair");
+    Check(MediaTools.Locate("ffmpeg", installedBundle, localApp, bin) == Path.Combine(installedBundle, "ffmpeg.exe") &&
+          MediaTools.Locate("ffprobe", installedBundle, localApp, bin) == Path.Combine(installedBundle, "ffprobe.exe"),
+        "Explicit bundled selection overrides external PATH for both tools");
+    File.WriteAllText(Path.Combine(localBundle, "ffprobe.exe"), "");
+    Check(MediaTools.FindBundledFolder(localApp, installedApp) == localBundle, "Complete app-local bundle takes precedence");
     var tool = new MediaTools(_ => {});
     if (OperatingSystem.IsLinux() && File.Exists("/usr/bin/ffmpeg") && File.Exists("/usr/bin/ffprobe"))
     {
