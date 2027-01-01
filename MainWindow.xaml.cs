@@ -42,6 +42,7 @@ public partial class MainWindow : Window
         ApplyTheme();
         SetupCapture();
         SetupPlayback();
+        SetupProjectMenu();
         ApplyOrder();
         SetExportFolders();
         Width = prefs.Width;
@@ -54,7 +55,17 @@ public partial class MainWindow : Window
             if (ready) return;
             ready = true;
             if (warning != null) Notify(warning);
-            await Scan();
+            // Initialize the workspace but don't delay a requested project by
+            // probing every recording's duration in the background.
+            var workspaceScan=Scan();
+            try
+            {
+                var project=ProjectFile.StartupPath(Environment.GetCommandLineArgs().Skip(1).ToArray());
+                if(project!=null)OpenProjectPath(project);
+                else OfferStartupRecovery();
+            }
+            catch(Exception ex){Notify("Could not open startup project. "+ex.Message);}
+            await workspaceScan;
         };
         PreviewKeyDown += async (_, e) =>
         {
@@ -150,7 +161,7 @@ public partial class MainWindow : Window
             brush.Freeze();
             Resources[key] = brush;
             // Owned dialogs and dropdown popups have their own resource lookup.
-            if (key is "Muted" or "ButtonBrush" or "Accent")
+            if (key is "Muted" or "ButtonBrush" or "Accent" or "Surface" or "Ink" or "Selected")
                 Application.Current.Resources[key] = brush;
         }
         Set("RecordInk", "#FF8093", "#B42640");

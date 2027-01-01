@@ -30,6 +30,50 @@ internal static class AudioComparison
 
 internal sealed partial class RangeExport
 {
+    internal async Task CompareSection(Clip video,Clip input,SoundSection draft,string python,string dest,
+        double start,double end,double length,int offset,SoundSection? global,Restoration levels,bool matched,
+        Action<ExportProgress> report,CancellationToken token)
+    {
+        SoundSection.Validate([draft],length);
+        if(!draft.Enabled || !double.IsFinite(start) || !double.IsFinite(end) || start<draft.In ||
+            end>draft.Out+.000001 || end<=start || end-start>30.001)
+            throw new InvalidDataException("Choose an enabled section and a sample interval inside it.");
+        if(Math.Abs((long)offset)>60000 || MatchesSource(video.FullPath,dest) ||
+            MatchesSource(input.FullPath,dest) || File.Exists(dest))
+            throw new IOException("Check the input offset and choose a new comparison file.");
+        string work=Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(dest)!,".vcs-ab-"+Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            string a=Path.Combine(work,"a.wav"),b=Path.Combine(work,"b.wav");
+            report(new("Rendering A · "+(matched?"Without section":"Original input")));
+            await Sections(video,input,[],python,AudioAction.Test,a,start,length,offset,report,token,
+                matched?global:null,matched?levels:new Restoration(),comparisonEnd:end);
+            report(new("Rendering B · Draft section"));
+            await Sections(video,input,[draft],python,AudioAction.Test,b,start,length,offset,report,token,
+                global,levels,comparisonEnd:end);
+            long samples=(long)Math.Round((end-start)*48000);
+            foreach(string path in new[]{a,b})
+            {
+                var info=await TrackInfo.Read(probe,path,log,token);
+                if(info.Rate!=48000 || info.Channels!=2 || Math.Abs(info.Duration*48000-samples)>1)
+                    throw new IOException("Comparison tracks have different sample intervals.");
+            }
+            var clock=new ExportClock("Preparing synchronized comparison",end-start,report);
+            await Execute(ffmpeg,["-nostdin","-v","error","-xerror","-n","-progress","pipe:1","-i",a,"-i",b,
+                "-map","0:a:0","-map","1:a:0","-c:a","copy","-map_metadata","-1",
+                "-metadata:s:a:0",matched?"title=A · Without section":"title=A · Original input",
+                "-metadata:s:a:1","title=B · Draft section","-f","matroska",dest],clock.Add,token,true);
+            if(!clock.Ended)throw new IOException("Comparison render did not finish.");
+            var verify=new ExportClock("Verifying both preview tracks",end-start,report);
+            await Execute(ffmpeg,["-nostdin","-v","error","-xerror","-progress","pipe:1","-i",dest,
+                "-map","0:a:0","-map","0:a:1","-f","null","-"],verify.Add,token,true);
+            if(!verify.Ended)throw new IOException("Comparison verification did not finish.");
+            Edits.CheckSource(video);Edits.CheckSource(input);
+        }
+        catch{try{File.Delete(dest);}catch(IOException){}throw;}
+        finally{try{Directory.Delete(work,true);}catch(Exception ex){log(ex.Message);}}
+    }
+
     internal async Task CompareAudio(Clip source,string dest,double start,double end,Restoration look,AudioCleanup cleanup,
         Action<ExportProgress> report,CancellationToken token)
     {

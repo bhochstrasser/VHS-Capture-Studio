@@ -11,14 +11,14 @@ namespace Studio;
 public partial class MainWindow
 {
     private bool CanAddAssembly=>recordingSession!=null && activeSourceIndex>=0 && editing && movieReady &&
-        !editReadFailed && !draftChanged && !restoring && !audioToolsActive && exporting==null && !dragging;
+        !editReadFailed && !draftChanged && !restoring && !audioToolsActive && !ProjectBusy;
 
     private void RefreshSessionAssemblyControls()
     {
         if(AssemblyButton==null || AddAssemblySelected==null || AddAssemblyChecked==null)return;
         string title=$"Assembly ({recordingSession?.Assembly.Count??0})";
         if(!Equals(AssemblyButton.Content,title))AssemblyButton.Content=title;
-        AssemblyButton.IsEnabled=recordingSession!=null && exporting==null && !dragging;
+        AssemblyButton.IsEnabled=recordingSession!=null && !ProjectBusy && (movieReady || movie==null);
         AddAssemblySelected.IsEnabled=CanAddAssembly && selectedRange>=0 && selectedRange<cuts.Count;
         AddAssemblyChecked.IsEnabled=CanAddAssembly && cuts.Any(c=>!excluded.Contains(c.Name));
     }
@@ -42,6 +42,7 @@ public partial class MainWindow
             AssemblyAddStatus.Text=added==0?"Already in assembly. Remove and re-add to update.":
                 $"Added {added} range{(added==1?"":"s")}."+(skipped>0?$" {skipped} already included.":"");
             RefreshSessionAssemblyControls();
+            RefreshProjectDirty();
         }
         catch(Exception ex){AssemblyAddStatus.Text=ex.Message;}
     }
@@ -52,12 +53,14 @@ public partial class MainWindow
 
     private void OpenSessionAssembly(object sender,RoutedEventArgs e)
     {
-        if(recordingSession is not RecordingSession session || exporting!=null || dragging)return;
+        if(recordingSession is not RecordingSession session || ProjectBusy)return;
         CancelShuttleReview();
         PauseMovie(true);
-        var dialog=new SessionAssemblyWindow(this,session.Assembly,window=>OpenAssemblyExport(window,session));
+        var dialog=new SessionAssemblyWindow(this,session.Assembly,projectWorkingFolder??Path.Combine(App.Home,"Edits"),
+            window=>OpenAssemblyExport(window,session));
         dialog.ShowDialog();
-        RefreshSessionAssemblyControls();
+        UpdateSessionSourceButton();
+        RefreshProjectDirty();
         AssemblyAddStatus.Text="";
     }
 }
@@ -72,7 +75,7 @@ internal sealed class SessionAssemblyWindow : Window
     private readonly Dictionary<int,(List<Cut> Cuts,Restoration Defaults,string Error)> saved=new();
     private AssemblyRow[] rows=Array.Empty<AssemblyRow>();
 
-    internal SessionAssemblyWindow(MainWindow owner,SessionAssembly assembly,Action<Window> openExport)
+    internal SessionAssemblyWindow(MainWindow owner,SessionAssembly assembly,string editFolder,Action<Window> openExport)
     {
         this.assembly=assembly;
         Owner=owner;
@@ -146,7 +149,7 @@ internal sealed class SessionAssemblyWindow : Window
             try
             {
                 Edits.CheckSource(entry.Source);
-                string path=Path.Combine(App.Home,"Edits",Edits.Key(entry.Source)+".json");
+                string path=ProjectWorkspace.EditPath(editFolder,entry.Source);
                 saved[entry.SourceIndex]=(Edits.Read(path),Restoration.Read(Path.ChangeExtension(path,"restore.json")).GetValueOrDefault("Recording")??new(),"");
             }
             catch(Exception){saved[entry.SourceIndex]=(new(),new(),"Source or saved edits unavailable.");}

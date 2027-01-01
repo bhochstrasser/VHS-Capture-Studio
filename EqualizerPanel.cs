@@ -97,8 +97,10 @@ public partial class MainWindow
     }
     private void OpenEqTools()
     {
-        fillingEq=true;EqScope.SelectedIndex=EqRangeReady?1:0;fillingEq=false;
-        cleanupScopeKey=null;
+        if(cleanupScopeKey==null)
+        {
+            fillingEq=true;EqScope.SelectedIndex=EqRangeReady?1:0;fillingEq=false;
+        }
         LoadEqScope();
         try{RefreshEqPresets();}catch(Exception ex){EqStatus.Text=ex.Message;}
     }
@@ -215,7 +217,7 @@ public partial class MainWindow
                 if(candidate.Eq!=EffectiveLook.Eq||lookOff)
                 {
                     list[selectedRange]=updated;
-                    if(!CommitRanges(list,selectedRange))return;
+                    if(!CommitRanges(list,selectedRange,"Apply range EQ"))return;
                 }
             }
             else

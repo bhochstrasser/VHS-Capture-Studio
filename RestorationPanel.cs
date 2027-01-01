@@ -471,7 +471,7 @@ public partial class MainWindow
                         list[selectedRange]=updated;
                         Edits.Validate(list,length);
                         Edits.Save(ProjectPath,list);
-                        history.Remember(Snapshot());
+                        history.Remember(Snapshot(),"Apply range restoration");
                         loadingRange=true;
                         cuts=list;
                         RangeList.ItemsSource=cuts;
@@ -480,7 +480,7 @@ public partial class MainWindow
                     }
                     else
                     {
-                        history.Remember(Snapshot());
+                        history.Remember(Snapshot(),"Apply range restoration");
                         rangeLook=updated.Custom;
                         lookOff=updated.Bypass;
                         draftChanged=true;

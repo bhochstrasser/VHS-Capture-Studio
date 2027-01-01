@@ -20,7 +20,7 @@ public partial class MainWindow
     private int rangeWheelRemainder;
     private List<Cut> cuts=new();
     private CancellationTokenSource? exporting;
-    private string ProjectPath => Path.Combine(App.Home,"Edits",Edits.Key(movieClip!)+".json");
+    private string ProjectPath => ProjectWorkspace.EditPath(projectWorkingFolder??Path.Combine(App.Home,"Edits"),movieClip!);
     private string? lastExportFolder;
 
     private void SetupEditor()
@@ -35,7 +35,7 @@ public partial class MainWindow
     {
         if(exporting!=null)return false;
         if(restoring && !ConfirmRestoreDiscard())return false;
-        return !draftChanged || MessageBox.Show(this,"Discard unsaved changes to this range? Saved ranges will stay on disk.",
+        return !draftChanged || MessageBox.Show(this,ProjectActive?"Discard unapplied changes to this range? Applied edits remain in the project until saved or discarded.":"Discard unsaved changes to this range? Saved ranges will stay on disk.",
             "Unsaved range",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
     }
 
@@ -63,6 +63,7 @@ public partial class MainWindow
     {
         if(editing)
         {
+            if(ProjectActive){BackToFiles(sender,e);return;}
             if(!CanLeaveSession())return;
             RememberSessionView();
             ResetEditor();
@@ -70,16 +71,18 @@ public partial class MainWindow
         else
         {
             if(!movieReady || movieClip==null || length<=0)return;
+            if(!ProjectActive && recordingSession==null && !BeginUntitledProject(movieClip))return;
             PauseMovie(true);
             showInfo=false;
             editing=true;
+            ShowSessionHeader();
             excluded.Clear();
             ResetFades();
             Normalize.IsChecked=false;
             AudioOffset.Text="0";
             string stem=Path.GetFileNameWithoutExtension(movieClip.Name);
             JoinName.Text=stem[..Math.Min(stem.Length,125)]+"_joined";
-            EditButton.Content="Close editor";
+            EditButton.Content=ProjectActive?"Close project":"Close editor";
             try { Edits.CheckSource(movieClip); recordingLook=Restoration.Read(LookPath).GetValueOrDefault("Recording")??new(); cuts=Edits.Read(ProjectPath); Edits.Validate(cuts,length); }
             catch(Exception ex) { editReadFailed=true; cuts=new(); EditStatus.Text="Editing unavailable. "+ex.Message; }
             var view=ActiveSessionView;
@@ -88,6 +91,9 @@ public partial class MainWindow
             loadingRange=true;
             RangeList.ItemsSource=cuts;
             LoadRange(editReadFailed?-1:view?.SelectedIndex(cuts)??-1);
+            newProjectPending=false;
+            if(portableProject!=null)untitledInitialization=RestoreProjectControls();
+            else if(untitledProject)untitledInitialization=InitializeUntitledControls();
         }
         UpdateInfoPanel();
         PlayerPage.Focus();
@@ -189,7 +195,7 @@ public partial class MainWindow
         PauseMovie(true);
         double t=CurrentEditTime;
         if((start?pointIn:pointOut)==t && (start || !defaultMarkOut))return;
-        history.Remember(Snapshot());
+        history.Remember(Snapshot(),start?"Mark In":"Mark Out");
         if(start) pointIn=t; else { pointOut=t; defaultMarkOut=false; }
         draftChanged=true;
         EditStatus.Text="";
@@ -245,7 +251,7 @@ public partial class MainWindow
         if(selectedRange<0) list.Add(cut); else list[selectedRange]=cut;
         if(selectedRange>=0 && excluded.Contains(cuts[selectedRange].Name))excluded.Add(cut.Name);
         else excluded.Remove(cut.Name);
-        CommitRanges(list,selectedRange<0?list.Count-1:selectedRange);
+        CommitRanges(list,selectedRange<0?list.Count-1:selectedRange,selectedRange<0?"Add range":"Update range");
     }
 
     private void RemoveRange(object sender,RoutedEventArgs e)
@@ -254,17 +260,17 @@ public partial class MainWindow
             "Remove range",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         var list=new List<Cut>(cuts);
         list.RemoveAt(selectedRange);
-        CommitRanges(list,-1);
+        CommitRanges(list,-1,"Remove range");
     }
 
-    private bool CommitRanges(List<Cut> list,int index)
+    private bool CommitRanges(List<Cut> list,int index,string label)
     {
         try
         {
             Edits.CheckSource(movieClip!);
             Edits.Validate(list,length);
             Edits.Save(ProjectPath,list);
-            history.Remember(Snapshot());
+            history.Remember(Snapshot(),label);
             cuts=list;
             loadingRange=true;
             RangeList.ItemsSource=cuts;
@@ -375,6 +381,7 @@ public partial class MainWindow
         ticker.Tick+=(_,_)=>ExportElapsed.Text="Total elapsed  "+ElapsedClock(elapsed.Elapsed.TotalSeconds);
         ShowExports.Visibility=Visibility.Collapsed;
         int done=0;
+        string? audioWork=null;
         var reports=new List<string>();
         try
         {
@@ -407,8 +414,15 @@ public partial class MainWindow
             elapsed.Start();
             ticker.Start();
             ShowStage(new("Reading recording info…"));
-            var writer=new RangeExport(Locate("ffmpeg"),Locate("ffprobe"),App.Log){Settings=settings,PreferNvdec=PreferGpu.IsChecked==true};
+            var writer=new RangeExport(Locate("ffmpeg"),Locate("ffprobe"),App.Log){Settings=settings,PreferNvdec=PreferGpu.IsChecked==true,KeepOriginalAudio=kind!=OutputKind.Working && KeepOriginalMp4.IsChecked==true};
             var info=await Task.Run(()=>PlaybackInfo.Read(tools,bin,clip.FullPath,stop.Token,inspectFields:false));
+            if(kind!=OutputKind.Working && Mp4Primary.SelectedIndex>0)
+            {
+                if(info.Audio=="No audio stream")throw new IOException("This export requires a recording with audio.");
+                Directory.CreateDirectory(folder);
+                audioWork=Directory.CreateDirectory(Path.Combine(folder,".vcs-audio-"+Guid.NewGuid().ToString("N"))).FullName;
+                await PrepareMp4Audio(writer,clip,Path.Combine(audioWork,"primary.wav"),stop);
+            }
             foreach(var cut in batch)
             {
                 int current=done+1;
@@ -436,6 +450,7 @@ public partial class MainWindow
         catch(Exception ex){ App.Log(ex.ToString()); EditStatus.Text=$"Stopped. {done} saved.\n"+ex.Message;}
         finally
         {
+            if(audioWork!=null)try{Directory.Delete(audioWork,true);}catch(Exception ex){App.Log(ex.Message);}
             exporting=null;
             if(reports.Count>0)EditStatus.Text+="\n"+string.Join("\n",reports);
             ticker.Stop();
@@ -443,6 +458,7 @@ public partial class MainWindow
             ExportFooter.Visibility=Visibility.Collapsed;
             ShowExports.Visibility=done>0?Visibility.Visible:Visibility.Collapsed;
             EditorTabs.IsEnabled=TopBar.IsEnabled=PlayerHeader.IsEnabled=TransportPanel.IsEnabled=CutControls.IsEnabled=true;
+            UpdateSessionSourceButton();
             EditStatus.BringIntoView();
             if(done>0 && string.Equals(CurrentPath,folder,StringComparison.OrdinalIgnoreCase)) _=Scan();
         }

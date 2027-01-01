@@ -25,6 +25,7 @@ public partial class MainWindow
     {
         GlobalPreset.SelectedIndex=globalSound==null?0:Array.IndexOf(SoundSection.Keys,globalSound.Mode)+1;
         GlobalSummary.Text="Saved global · "+GlobalPreset.SelectedItem;
+        RefreshAudioCommandState();
     }
     private string NextSoundName()
     {
@@ -35,6 +36,7 @@ public partial class MainWindow
     private void DraftSound(double start)
     {
         SectionList.SelectedIndex=-1;
+        SectionABStatus.Text="";
         SetChain([],0);
         SectionTitle.Text=NextSoundName();
         SectionIn.Text=Transport.Clock(start);
@@ -43,9 +45,9 @@ public partial class MainWindow
         SectionPolicy.SelectedIndex=0;
         SaveSound.IsEnabled=true;UpdateSound.IsEnabled=false;
         SectionNote.Text=SectionIn.Text==SectionOut.Text?"No gap here. Split a saved section or mark a free interval.":"Draft · set times and preset, then Save new.";
-        RememberAudio();DrawSections();
+        RememberAudio();DrawSections();RefreshSectionComparison();
     }
-    private readonly Stack<AudioPlan> audioUndo=new(),audioRedo=new();
+    private NamedHistory<AudioPlan> audioHistory=new();
     private bool sectionLocked=true;
     private static string PrivatePython=>Path.Combine(AppContext.BaseDirectory,"Tools","Python","python.exe");
     private string audioPython="";
@@ -69,9 +71,10 @@ public partial class MainWindow
     private void SetupSections()
     {
         SectionBase.ItemsSource=new[]{"Original recording","Chosen WAV · entire video"};
-        SectionBase.SelectionChanged+=(_,_)=>SectionWaveHint.Visibility=SectionBase.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;
+        SectionBase.SelectionChanged+=(_,_)=>{SectionWaveHint.Visibility=SectionBase.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;RefreshSectionComparison();};
         SectionMode.ItemsSource=SoundSection.Labels;
         GlobalPreset.ItemsSource=new[]{"Off"}.Concat(SoundSection.Labels.Take(8)).ToArray();
+        GlobalPreset.SelectionChanged+=(_,_)=>RefreshAudioCommandState();
         SectionPolicy.ItemsSource=new[]{"Override · use input","Stack · after global","Bypass · keep input"};
         SectionFade.ItemsSource=fadeTimes.Select(t=>$"Fade · {t} ms").ToArray();
         void State()
@@ -114,7 +117,7 @@ public partial class MainWindow
     private void ClearSections()
     {
         ResetReview();sectionLocked=true;
-        audioUndo.Clear();audioRedo.Clear();
+        audioHistory.Clear();
         sectionPlan=[];globalSound=null;ShowGlobal();SectionFade.SelectedIndex=1;SectionPolicy.SelectedIndex=0;
         SectionList.ItemsSource=null;
         SectionBase.SelectedIndex=0;
@@ -122,6 +125,8 @@ public partial class MainWindow
         SectionOn.IsChecked=true;
         SectionTitle.Text=SectionIn.Text=SectionOut.Text="";
         SectionNote.Text="Reading audio…";
+        SectionABStatus.Text="";
+        RefreshSectionComparison();
         SectionsBox.IsExpanded=false;
     }
 
@@ -145,10 +150,12 @@ public partial class MainWindow
             SectionList.SelectedIndex=plan.Length==0?-1:0;
             sectionLocked=false;
             SectionNote.Text=$"Saved · {plan.Count(a=>a.Enabled)} of {plan.Length} enabled";
+            RefreshSectionComparison();
             if(plan.Length==0)DraftSound(0);
             DrawSections();
+            RefreshAudioCommandState();
         }
-        catch(Exception e){sectionLocked=true;SectionNote.Text="Cannot load audio sections. "+e.Message;}
+        catch(Exception e){sectionLocked=true;SectionNote.Text="Cannot load audio sections. "+e.Message;RefreshAudioCommandState();}
     }
 
     private void DrawSections()
@@ -168,8 +175,9 @@ public partial class MainWindow
     private void PickSection(object sender,SelectionChangedEventArgs e)
     {
         if(SectionList.SelectedItem is not SoundSection item)return;
+        SectionABStatus.Text="";
 
-        SaveSound.IsEnabled=false;UpdateSound.IsEnabled=true;
+        SaveSound.IsEnabled=false;
         SectionPolicy.SelectedIndex=Array.IndexOf(policies,item.Policy);
         SectionFade.SelectedIndex=Array.IndexOf(fadeTimes,item.Fade);
         SectionTitle.Text=item.Name;
@@ -185,24 +193,91 @@ public partial class MainWindow
             CleanReading.Text=DraftPreviewStatus.Text="";
             SoundState();
         }
-        RememberAudio();DrawSections();
+        RememberAudio();DrawSections();RefreshSectionComparison();
     }
 
-    private void SectionCommand(object sender,RoutedEventArgs e)
+    // Read the very same draft for saving and for non-destructive audition.
+    private SoundSection ReadSectionDraft()
     {
-        string cmd=(string)((Button)sender).Tag;
+        double Read(TextBox box)=>TimeSpan.ParseExact(box.Text.Trim(),@"hh\:mm\:ss\.fff",CultureInfo.InvariantCulture).TotalSeconds;
+        string mode=SoundSection.Keys[SectionMode.SelectedIndex];
+        if(SectionPolicy.SelectedIndex!=2 && extraModes.Prepend(mode).Distinct().Count()!=extraModes.Count+1)
+            throw new IOException("Each filter can appear only once. Remove the duplicate under Filter order.");
+        bool custom=mode=="ffmpeg" || extraModes.Contains("ffmpeg");
+        var filter=custom?CleanupSettings:new AudioCleanup();
+        if(SectionPolicy.SelectedIndex!=2 && custom && !filter.Active)throw new IOException("Choose filters under Audio restoration below.");
+        return new SoundSection(string.IsNullOrWhiteSpace(SectionTitle.Text)?NextSoundName():SectionTitle.Text.Trim(),
+            Read(SectionIn),Read(SectionOut),mode,SectionOn.IsChecked==true,filter)
+            {Extra=extraModes.ToArray(),Policy=policies[SectionPolicy.SelectedIndex],Fade=fadeTimes[SectionFade.SelectedIndex]};
+    }
+
+    private SoundSection? ReadGlobalDraft(bool forceFFmpeg=false)
+    {
+        int choice=forceFFmpeg?7:GlobalPreset.SelectedIndex-1;
+        if(choice<0)return null;
+        if(choice==7 && !CleanupSettings.Active)throw new IOException("Configure FFmpeg restoration below first.");
+        return new SoundSection("Global",0,VideoDuration,SoundSection.Keys[choice],true,
+            choice==7?CleanupSettings:new AudioCleanup());
+    }
+
+    private void RefreshAudioCommandState()
+    {
+        if(UpdateSound==null || ApplyGlobal==null || UndoAudioButton==null)return;
+        bool ready=CanAudioHistory && audioToolsActive;
+        bool update=false,applyGlobal=false,saveGlobal=false;
+        UndoAudioButton.IsEnabled=ready && audioHistory.CanUndo;
+        RedoAudioButton.IsEnabled=ready && audioHistory.CanRedo;
+        UndoAudioButton.ToolTip=HistoryLabel(false,audioHistory.UndoLabel)+" (Ctrl+Z)";
+        RedoAudioButton.ToolTip=HistoryLabel(true,audioHistory.RedoLabel)+" (Ctrl+Y)";
+        if(ready)
+        {
+            int index=SectionList.SelectedIndex;
+            if(index>=0 && index<sectionPlan.Length && DirtyAudio())
+            {
+                try
+                {
+                    var draft=ReadSectionDraft();
+                    var test=sectionPlan.Where((_,i)=>i!=index).Append(draft).OrderBy(a=>a.In).ToArray();
+                    SoundSection.Validate(test,VideoDuration);
+                    update=!SoundSection.Same(sectionPlan[index],draft);
+                }
+                catch(Exception ex) when(ex is IOException or InvalidDataException or FormatException or ArgumentException or IndexOutOfRangeException){}
+            }
+            try
+            {
+                var draft=ReadGlobalDraft();
+                if(draft!=null)SoundSection.Validate([draft],VideoDuration);
+                applyGlobal=!SoundSection.SameGlobal(globalSound,draft);
+            }
+            catch(Exception ex) when(ex is IOException or InvalidDataException or FormatException or ArgumentException or IndexOutOfRangeException){}
+            try
+            {
+                var draft=ReadGlobalDraft(true);
+                if(draft!=null)SoundSection.Validate([draft],VideoDuration);
+                saveGlobal=!SoundSection.SameGlobal(globalSound,draft);
+            }
+            catch(Exception ex) when(ex is IOException or InvalidDataException or FormatException or ArgumentException or IndexOutOfRangeException){}
+        }
+        UpdateSound.IsEnabled=update;
+        ApplyGlobal.IsEnabled=applyGlobal;
+        SaveGlobalFFmpeg.IsEnabled=saveGlobal;
+        RefreshEditMenu();
+    }
+
+    private void SectionCommand(object sender,RoutedEventArgs e)=>RunSectionCommand((string)((Button)sender).Tag);
+
+    private void RunSectionCommand(string cmd)
+    {
         if(exporting!=null)return;
         if(cmd is "Use bundled Python" or "Browse…" or "Check" or "Get Python" or "Set up NumPy and SciPy…"){ConfigurePython(cmd);return;}
-        if(sectionLocked || movieClip==null)return;
+        if(sectionLocked || movieClip==null || ProjectBusy)return;
         try
         {
             int index=SectionList.SelectedIndex;
             var list=sectionPlan.ToList();
             var nextGlobal=globalSound;
-            var from=cmd=="Redo"?audioRedo:audioUndo;
-            var to=cmd=="Redo"?audioUndo:audioRedo;
-            bool moving=cmd is "Undo" or "Redo";
-            double Read(TextBox box)=>TimeSpan.ParseExact(box.Text.Trim(),@"hh\:mm\:ss\.fff",CultureInfo.InvariantCulture).TotalSeconds;
+            bool moving=cmd is "Undo" or "Redo",redo=cmd=="Redo";
+            string label=cmd switch{"Static"=>"Accept static detection","Split"=>"Split audio section","Remove"=>"Remove audio section","Update"=>"Update audio section","Add"=>"Add audio section","Global" or "ApplyFFmpeg"=>"Apply global preset",_=>cmd};
             switch(cmd)
             {
                 case "Static":
@@ -219,15 +294,11 @@ public partial class MainWindow
                     list[index]=before with{Out=cut};
                     list.Insert(++index,before with{In=cut,Name=NextSoundName()});break;
                 case "ApplyFFmpeg":
-                    if(!CleanupSettings.Active)throw new IOException("Choose at least one FFmpeg filter first.");
-                    nextGlobal=new SoundSection("Global",0,VideoDuration,"ffmpeg",true,CleanupSettings);
+                    nextGlobal=ReadGlobalDraft(true);
                     cmd="Global";
                     break;
                 case "Global":
-                    int choice=GlobalPreset.SelectedIndex-1;
-                    if(choice==7 && !CleanupSettings.Active)throw new IOException("Configure FFmpeg restoration below first.");
-                    nextGlobal=choice<0?null:new SoundSection("Global",0,VideoDuration,SoundSection.Keys[choice],true,
-                        choice==7?CleanupSettings:new AudioCleanup());
+                    nextGlobal=ReadGlobalDraft();
                     break;
                 case "Mark In": SectionIn.Text=Transport.Clock(position);return;
                 case "Mark Out": SectionOut.Text=Transport.Clock(position);return;
@@ -241,21 +312,18 @@ public partial class MainWindow
                     reviewUntil=null;StopWave();NormalShuttle();atEnd=false;
                     movie?.Send(Transport.Seek(list[index].In,true));return;
                 case "Undo": case "Redo":
-                    if(from.Count==0){SectionNote.Text="Nothing to "+cmd.ToLowerInvariant()+".";return;}
-                    list=from.Peek().Sections.ToList();nextGlobal=from.Peek().Global;break;
+                    if(!CanAudioHistory || !(redo?audioHistory.CanRedo:audioHistory.CanUndo))return;
+                    if((DirtyAudio() || GlobalPreset.SelectedIndex!=(globalSound==null?0:Array.IndexOf(SoundSection.Keys,globalSound.Mode)+1)) &&
+                        MessageBox.Show(this,"Discard unapplied audio-section changes before "+cmd.ToLowerInvariant()+"?","Audio history",
+                            MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+                    var state=audioHistory.Peek(redo);
+                    list=state.Sections.ToList();nextGlobal=state.Global;break;
                 case "Remove":
                     if(index<0)return;
                     list.RemoveAt(index);break;
                 case "Update": case "Add":
                     if(cmd=="Update" && index<0)throw new IOException("Select a saved section first.");
-                    string mode=SoundSection.Keys[SectionMode.SelectedIndex];
-                    if(SectionPolicy.SelectedIndex!=2 && extraModes.Prepend(mode).Distinct().Count()!=extraModes.Count+1)
-                        throw new IOException("Each filter can appear only once. Remove the duplicate under Filter order.");
-                    bool custom=mode=="ffmpeg" || extraModes.Contains("ffmpeg");
-                    var filter=custom?CleanupSettings:new AudioCleanup();
-                    if(SectionPolicy.SelectedIndex!=2 && custom && !filter.Active)throw new IOException("Choose filters under Audio restoration below.");
-                    var item=new SoundSection(string.IsNullOrWhiteSpace(SectionTitle.Text)?NextSoundName():SectionTitle.Text.Trim(),
-                        Read(SectionIn),Read(SectionOut),mode,SectionOn.IsChecked==true,filter){Extra=extraModes.ToArray(),Policy=policies[SectionPolicy.SelectedIndex],Fade=fadeTimes[SectionFade.SelectedIndex]};
+                    var item=ReadSectionDraft();
                     if(cmd=="Update")list.RemoveAt(index);
                     list.Add(item);list.Sort((a,b)=>a.In.CompareTo(b.In));index=list.IndexOf(item);break;
                 default:return;
@@ -270,6 +338,9 @@ public partial class MainWindow
             var next=list.ToArray();
             SoundSection.Validate(next,VideoDuration);
             if(nextGlobal!=null)SoundSection.Validate([nextGlobal],VideoDuration);
+            if(!moving && next.Length==sectionPlan.Length && next.Zip(sectionPlan).All(pair=>SoundSection.Same(pair.First,pair.Second)) &&
+                SoundSection.SameGlobal(nextGlobal,globalSound))
+            {SectionNote.Text="No applied changes.";return;}
             Edits.CheckSource(movieClip);
             string file=ProjectPath+".audio.json",tmp=file+"."+Guid.NewGuid().ToString("N");
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -278,8 +349,8 @@ public partial class MainWindow
                 File.Copy(file,file+".dev01.bak");
             try{File.WriteAllText(tmp,JsonSerializer.Serialize(new AudioPlan(next,nextGlobal)));File.Move(tmp,file,true);}
             finally{try{File.Delete(tmp);}catch(IOException){}}
-            if(moving){from.Pop();to.Push(new(sectionPlan,globalSound));}
-            else{audioUndo.Push(new(sectionPlan,globalSound));audioRedo.Clear();}
+            if(moving)audioHistory.Move(redo,new(sectionPlan,globalSound),_=>{});
+            else audioHistory.Remember(new(sectionPlan,globalSound),label);
             globalSound=nextGlobal;ShowGlobal();
             if(cmd=="Global"){SectionNote.Text="Global preset saved.";return;}
             sectionPlan=next;
@@ -293,6 +364,7 @@ public partial class MainWindow
         }
         catch(FormatException){SectionNote.Text="Use hh:mm:ss.fff for both times.";}
         catch(Exception ex){SectionNote.Text=ex.Message;}
+        finally{RefreshAudioCommandState();QueueProjectChangeCheck();}
     }
 
     private async void ConfigurePython(string cmd)

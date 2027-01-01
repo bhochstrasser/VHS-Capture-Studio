@@ -1,5 +1,111 @@
 # VHS Capture Studio release notes
 
+## v1.6.0 — Portable projects, recovery and audio workflow improvements
+
+This release includes the 1.5.1 transport/dual-track enhancements and the 1.6.0 project-management milestones.
+
+### Portable projects
+- Open or create a named `.vhs` project containing references to recordings and replacement WAVs, saved video ranges, source-local restoration and audio sections, supported output choices, selected source and assembly order. Source media are never embedded or modified.
+- Work in an isolated untitled project when entering the editor; import existing legacy edits without overwriting them. Save applied changes deliberately with Ctrl+S, branch with Save project as, and reopen from a ten-entry recent-project list.
+- Locate missing or renamed media using verified file identity. Move projects and media together where possible; save relinked paths explicitly. Existing VCS `.vcs` projects are still readable; Save As creates `.vhs`.
+- Add and remove MKV, MP4 and standalone VOB recordings directly in the editor. Switch sources from the dropdown immediately. Re-add a removed source with its previous edits or clean defaults, or restore the last removed source from Edit. No media is deleted. Ordered assemblies are saved with the project.
+- Project title asterisk, close confirmation, guarded Save As overwrite with a previous-revision `.bak`, hidden persistent Windows lock files when possible, and optional `.vhs` Open with registration in Setup.
+
+### Recovery and editing
+- Local recovery checkpoints roughly every ten seconds when valid applied unsaved changes can be captured. Recover an interrupted project at startup or from File > Recover projects; open a valid backup as a recovered copy when the original is unreadable.
+- Confirm replacing the original after crash recovery if its identity, revision and timestamp still match; otherwise choose a new filename. Earlier valid project is preserved as a backup. Recovery is not a replacement for explicit saves or media backups.
+- Edit > Undo/Redo (Ctrl+Z/Ctrl+Y) describes the next supported action; range and audio-section histories remain separate and source-local during the current open project. Audio section Update and global Apply are change-aware.
+- Transport buttons and shortcuts respect the selected 1×/2×/4×/8× step/jump scale.
+
+### Audio tools
+- Audio sections now appear first in the expandable tools; waveform zoom multiplier and compatible cache reuse for relinked sources.
+- Separate draft audio-section A/B compares the chosen section against the same recording/global baseline, optionally matching mapping and levels in A, or against unprocessed input. Video-edit A/B remains separate. Listen before committing changes.
+- Clicking Listen to WAV or Return to original automatically starts paused playback at the current position, unless at the end of the source.
+- Single-recording MP4 export supports original plus saved video edits, replacement WAV as supplied, or saved audio-section restoration. Optionally keep original audio as a second track in supported MP4 exports and restored/replacement MKV remux. Both tracks are verified; restored audio is the default.
+- Cross-recording assembly exports still use the saved effective video-edit restoration; full-track audio-section rendering, replacement WAV and secondary-track modes are not directly supported by assembly export.
+
+### Installation and documentation
+- Windows x64 online installer; optional .vhs file association. No project schema change from the 1.6 development builds.
+- New [project management guide](docs/projects.md) and expanded [Audio Tools manual](docs/audio.md). [Video editing](docs/edit.md) and [export](docs/export.md) instructions have been updated.
+
+**Upgrade:** close VCS before installing. Keep original recordings, WAVs, project files and backups. The new project files are distinct from earlier legacy path-keyed edit files.
+
+## v1.6.0-dev05b — Source re-add usability correction
+
+- Add source now recognizes a previously removed recording and offers Yes (restore earlier edits), No (add with clean defaults), or Cancel (leave the complete selection unchanged). Multiple selected recordings can mix new imports, restored sources and clean re-adds. Edit > Restore removed source remains an optional shortcut; consumed recovery records disappear from the menu. Restore retains current assembly entries and omits entries for absent sources or duplicates, with a notice.
+- No project schema change; feature freeze remains in effect.
+
+## v1.6.0-dev05a — Final feature development build
+
+- Source controls are visible for single- and multi-source projects. Add compatible MKV, MP4 and standalone VOB recordings from outside Workspace without recreating a project; retain the active recording and applied edits. Remove the active source after confirmation; never delete media. Return to a single source when appropriate. Removing the final additional source clears the assembly with an explicit warning. Edit > Restore removed source restores the last removed recording, its saved settings and associated assembly entries during the open project; separate from range/audio undo.
+- A recovered project may save over its original valid .vhs through explicit confirmation only when original identity, revision and timestamp still match the checkpoint. Check again under the existing save lock; retain the previous revision as .bak. If changed, missing or damaged, save under a different name.
+- No project schema change. Feature freeze for 1.6.0 after acceptance; release docs and screenshots next.
+
+## v1.6.0-dev05 — Development build
+
+- Every 10 seconds while a project has applied unsaved changes and is ready to save, write a validated atomic local recovery checkpoint. Named projects, backups, media and legacy edits are untouched; unapplied drafts are not committed. Invalid or busy states retain the last good checkpoint.
+- On ordinary startup offer the latest interrupted project; File > Recover projects lists available checkpoints with open and discard choices. Exclusive per-session leases hide live instances. Canceling recovery retains the checkpoint. Recovered projects open dirty as independent copies; saving requires a different filename from the original. Successful deliberate save, reverting to clean, or intentional close/discard clears the checkpoint.
+- If the requested project is unreadable and its .bak is valid, offer to open the backup as a recovered copy without changing either disk file. Recent projects and startup project arguments retain their standard behavior.
+- Project JSON schema unchanged. Recovery data is local to the Windows user under LocalAppData/VHS Capture Studio/ProjectRecovery; this is not a replacement for explicit Save or independent backups. Windows acceptance pending.
+
+## v1.6.0-dev04b — Development build
+
+- Save/Save As may replace an existing valid .vhs project after explicit Yes/No/Cancel confirmation. No returns to the filename dialog; Cancel leaves everything untouched. The destination identity is retained and its revision advanced, with the exact prior project kept as .bak. A changed destination, corrupt project, exclusive lock or unrelated backup prevents replacement.
+- Audio section Update is enabled only for valid, changed drafts. Global Apply and Save audio-section global preset are enabled only for changed valid settings. No-op commands no longer add undo entries.
+- Edit menu adds context-sensitive Undo/Redo (Ctrl+Z/Ctrl+Y), including action descriptions and matching existing button tooltips. Text fields retain native text undo. Video range and saved audio-section/global histories are separate, and retained per recording during an open multi-source project; discarded video drafts clear that recording's video history. History is not written to the .vhs file.
+- Existing restoration preview and project schema unchanged. Windows GUI testing pending.
+
+## v1.6.0-dev04a — Development build
+
+- Multi-recording source selection opens the chosen recording directly when the dropdown selection is committed. The redundant Open source button is removed. Existing draft warnings, source-local state and safety checks remain; a canceled selection restores the active source in the dropdown.
+- Separate draft audio-section A/B uses the chosen original recording or full replacement WAV, its offset, section In/Out, policy, filter order, saved global preset and recording mapping/EQ/levels. The sample starts at the playhead when within the draft section and otherwise at In; it ends at Out or after 30 seconds.
+- Match mapping and levels in A (default) compares the same saved global/recording baseline without the section against the draft section. Uncheck to hear unprocessed input in A. Both 48 kHz stereo PCM tracks share the same sample interval; nothing is saved by auditioning.
+- Clarify video-edit cleanup vs. section Update/Save new, and retain the separate video-edit A/B. Existing project schema and media relinking are unchanged.
+- User confirmed direct switching and the new audio-section A/B workflow, including independence from video edit scope.
+
+## v1.6.0-dev04 — Development build
+
+- Save multi-recording sessions as one .vhs project with isolated source-local ranges, picture and audio restoration, replacement WAV references and offsets, export choices, source views and ordered assembly snapshots. Reopen with the saved active source and assembly order; existing stale-range safeguards remain in place.
+- Project open resolves all referenced recordings and WAVs before switching sessions. Save As rebases all media references; cancellation leaves the previous project and source media intact.
+- Applied edits in inactive sources and assembly changes participate in the project dirty indicator and save prompts. Navigation alone does not require a save.
+- Explicit live WAV audition and return-to-original commands resume paused playback at the current position (without restarting at EOF).
+- Mark persistent project save lock files hidden on Windows when possible; keep the existing lock safety mechanism.
+- Cross-recording export rendering is unchanged; this milestone persists the assembly and individual source recipes rather than adding new assembly audio modes. Autosave/recovery remains planned for dev05.
+- Release compilation and targeted model tests passed; user confirmed multi-source persistence and missing-media recovery in Windows. Other Windows checks remain pending.
+
+## v1.6.0-dev03b — Development build
+
+- New projects use .vhs rather than the existing calendar-associated .vcs extension. File > Open, recent projects, startup arguments, and ordinary saves of existing legacy .vcs projects remain compatible; Save As creates a .vhs copy without altering the original. The JSON schema remains unchanged.
+- Installer optionally registers .vhs only. On upgrade it removes only the two old VCS-specific .vcs registration values from dev03a; other handlers and Windows default choices are untouched.
+- Windows installer association, missing recording/WAV relink and project-opening tests confirmed by user; dev03b signed off.
+
+## v1.6.0-dev03a — Development build
+
+- Optional installer association for .vcs project files, including the VCS icon and Open with registration. Existing Windows defaults (including calendar associations) are left intact.
+- VCS accepts one .vcs path at startup, including paths with spaces, and uses the normal project opening and missing-media flow. Opening from Explorer starts a separate instance if VCS is already running.
+- Windows installer and shell integration testing pending.
+
+## v1.6.0-dev03 — Development build
+
+- Single-recording editor automatically opens an untitled project. Applied changes require saving; viewing, seeking and waveform navigation do not. Legacy edits are imported into an isolated working copy and are not overwritten.
+- Missing or changed source recordings and replacement WAVs can be located interactively. Size, type and timestamp (or saved SHA-256 where available) must match. Relinked paths become permanent only on Save; compatible waveform caches can be reused during relinking.
+- Waveform zoom multiplier between + and Fit, including fractional Fit range values.
+- Multi-recording project persistence remains deferred. Windows GUI testing pending.
+
+## v1.6.0-dev02a — Development build
+
+- Theme-aware File and Help menus and a ten-entry recent project list with full paths.
+- Applied project changes mark the title with an asterisk; saving or reverting clears it. Close prompts only for changed project settings; independent playhead bookmarks are stored locally. Unapplied editor drafts retain their existing warnings.
+- Audio Sections is the first expandable Audio Tools section.
+- Single-recording project format remains schema 1; optional replacement-scope flags now retain the scope even before a WAV is selected.
+- Windows GUI testing pending.
+
+## v1.5.1-dev01 — Development build
+
+- Transport buttons display the current scaled jump and frame count; both button and keyboard jumps respect 1×/2×/4×/8×.
+- Optional secondary original audio for restored MKV remux (external WAV or saved sections), and single-source MP4 range exports including joined ranges. Restored track is the default; MKV copies original audio packets, MP4 encodes it separately as AAC. Reusing a VCS-labeled dual-track recording selects its original track.
+- Both output audio tracks are decode-verified. Existing single-track behavior remains the default. Cross-recording assembly and lossless working-MKV range export are unchanged.
+
 ## v1.5.0 — 2026-12-29
 
 Consolidated public release after v1.2.1, incorporating the 1.3, 1.4 and 1.5 development milestones.

@@ -29,19 +29,25 @@ internal sealed partial class RangeExport(string ffmpeg,string probe,Action<stri
     internal static bool MatchesSource(string source, string destination) =>
         string.Equals(Path.GetFullPath(source), Path.GetFullPath(destination), StringComparison.OrdinalIgnoreCase);
 
-    internal static List<string> Arguments(string path,Cut cut,OutputKind kind,bool? interlaced,string output,Restoration? defaults=null,bool audio=true,FrameSize frame=default,Finishing? finish=null,OutputSettings? options=null,int sampleRate=0)
+    internal static List<string> Arguments(string path,Cut cut,OutputKind kind,bool? interlaced,string output,Restoration? defaults=null,bool audio=true,FrameSize frame=default,Finishing? finish=null,OutputSettings? options=null,int sampleRate=0,int originalIndex=-1,string? primaryWave=null)
     {
         var args=new List<string>{"-nostdin","-hide_banner","-loglevel","error","-xerror","-n","-progress","pipe:1",
             "-ss",Seconds(cut.Start),"-i",path,"-t",Seconds(cut.End-cut.Start),
-            "-map","0:V:0","-map","0:a:0?","-map_chapters","-1","-map_metadata","-1","-fps_mode",kind==OutputKind.Working?"passthrough":"cfr"};
+            "-map","0:V:0","-map",primaryWave==null?"0:a:0?":"1:a:0","-map_chapters","-1","-map_metadata","-1","-fps_mode",kind==OutputKind.Working?"passthrough":"cfr"};
         if(kind!=OutputKind.Working)
         {
+            if(primaryWave!=null)args.InsertRange(args.IndexOf("-t"),["-ss",Seconds(cut.Start),"-i",primaryWave]);
             var restore=cut.Effective(defaults??new());
             var fx=finish??new();
             var vf=new[]{Deinterlace(interlaced,options?.Scan??ScanMode.Auto),restore.Video(frame),fx.Effects(cut.End-cut.Start,false)};
-            var af=new[]{audio?restore.Audio(sampleRate:sampleRate,includeCleanup:true):"",fx.Effects(cut.End-cut.Start,true)};
+            var af=new[]{audio && primaryWave==null?restore.Audio(sampleRate:sampleRate,includeCleanup:true):"",fx.Effects(cut.End-cut.Start,true)};
             if(vf.Any(x=>x!=""))args.AddRange(["-vf",string.Join(",",vf.Where(x=>x!=""))]);
-            if(audio && af.Any(x=>x!=""))args.AddRange(["-af",string.Join(",",af.Where(x=>x!=""))]);
+            if(audio && af.Any(x=>x!=""))args.AddRange([originalIndex>=0?"-filter:a:0":"-af",string.Join(",",af.Where(x=>x!=""))]);
+            if(audio && originalIndex>=0)
+            {
+                args.AddRange(["-map",$"0:a:{originalIndex}"]);
+                LabelDualAudio(args,true);
+            }
         }
         AddEncoder(args,kind,options);
         args.Add(output);
@@ -165,7 +171,10 @@ internal sealed partial class RangeExport(string ffmpeg,string probe,Action<stri
             (kind==OutputKind.Working?new Finishing():finish??new()).Plan(join).Duration;
         try
         {
-            var args=join!=null?Joined(clip.FullPath,join,kind,info,part,defaults??new(),finish??new(),Settings):Arguments(clip.FullPath,cut,kind,info.Interlaced,part,defaults,info.Audio!="No audio stream",info.Frame,finish,Settings,info.AudioRate);
+            int originalIndex=KeepOriginalAudio && kind!=OutputKind.Working && info.Audio!="No audio stream"
+                ?await OriginalAudioIndex(clip.FullPath,token):-1;
+            string? wave=kind==OutputKind.Working?null:PrimaryWave;
+            var args=join!=null?Joined(clip.FullPath,join,kind,info,part,defaults??new(),finish??new(),Settings,originalIndex,wave):Arguments(clip.FullPath,cut,kind,info.Interlaced,part,defaults,info.Audio!="No audio stream",info.Frame,finish,Settings,info.AudioRate,originalIndex,wave);
             var clock=new ExportClock("Encoding",duration,progress);
             progress(new("Encoding",0));
             long lastCheck = Environment.TickCount64;
@@ -185,6 +194,12 @@ internal sealed partial class RangeExport(string ffmpeg,string probe,Action<stri
             await Execute(probe,["-v","error","-show_packets","-show_entries","packet=stream_index,pts_time,duration_time",
                 "-of","csv=p=0",part],timing.Add,token);
             string warning=timing.Check(duration,info.Audio!="No audio stream");
+            if(originalIndex>=0)
+            {
+                await VerifyDualAudio(part,"aac",token);
+                string secondary=timing.CheckSecondary();
+                if(secondary!="")warning=(warning+" "+secondary).Trim();
+            }
             await Verify(part,kind,clock.Frames,duration,progress,token);
             Edits.CheckSource(clip);
             token.ThrowIfCancellationRequested();
@@ -204,16 +219,23 @@ internal sealed partial class RangeExport(string ffmpeg,string probe,Action<stri
 
 internal sealed class PacketTiming
 {
-    private readonly double[] first={double.PositiveInfinity,double.PositiveInfinity},end={0,0};
+    private readonly double[] first={double.PositiveInfinity,double.PositiveInfinity,double.PositiveInfinity},end={0,0,0};
     private double gap;
     private static bool Parse(string s,out double n)=>double.TryParse(s,NumberStyles.Float,CultureInfo.InvariantCulture,out n)&&double.IsFinite(n);
     internal void Add(string line)
     {
         var f=line.Split(',');
-        if(f.Length<3 || !int.TryParse(f[0],out int i) || i is <0 or >1 || !Parse(f[1],out double pts)) return;
+        if(f.Length<3 || !int.TryParse(f[0],out int i) || i is <0 or >2 || !Parse(f[1],out double pts)) return;
         if(i==1 && double.IsFinite(first[1])) gap=Math.Max(gap,Math.Abs(pts-end[1]));
         first[i]=Math.Min(first[i],pts);
         end[i]=Math.Max(end[i],pts+(Parse(f[2],out double d)?d:0));
+    }
+    internal string CheckSecondary()
+    {
+        if(!double.IsFinite(first[2]))throw new InvalidDataException("Missing expected original audio packets.");
+        double start=first[2]-first[0],finish=end[2]-end[0];
+        return Math.Abs(start)>.1 || Math.Abs(finish)>.1
+            ? $"Review original audio sync. Start {start*1000:F0} ms, end {finish*1000:F0} ms relative to video." : "";
     }
     internal string Check(double duration,bool audio)
     {

@@ -1,6 +1,7 @@
 ; Online installer. Build with Build-Installer.cmd and Inno Setup 7.1.1 or newer.
 #define ProductName "VHS Capture Studio"
 #define ProgramExe ProductName + ".exe"
+#define ProjectProgId "BryanHochstrasser.VHSCaptureStudio.Project"
 #ifndef PublishDir
   #error Run Build-Installer.cmd to prepare the Python runtime and notices.
 #endif
@@ -46,9 +47,27 @@ SolidCompression=yes
 ArchiveExtraction=basic
 CloseApplications=no
 RestartApplications=no
+ChangesAssociations=yes
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+Name: "associatevhs"; Description: "Associate .vhs project files with VHS Capture Studio (Open with)"; GroupDescription: "File associations:"; Flags: unchecked
+
+[Registry]
+; Retire only the exact handler values created by dev03a. Never change
+; the .vcs default, other apps' OpenWith entries, or Windows UserChoice.
+Root: HKA; Subkey: "Software\Classes\.vcs\OpenWithProgids"; ValueType: none; ValueName: "{#ProjectProgId}"; Flags: deletevalue
+Root: HKA; Subkey: "Software\Classes\Applications\{#ProgramExe}\SupportedTypes"; ValueType: none; ValueName: ".vcs"; Flags: deletevalue
+
+; Register .vhs only if selected. Windows retains control of the default app.
+Root: HKA; Subkey: "Software\Classes\.vhs\OpenWithProgids"; ValueType: string; ValueName: "{#ProjectProgId}"; ValueData: ""; Flags: uninsdeletevalue; Tasks: associatevhs
+Root: HKA; Subkey: "Software\Classes\{#ProjectProgId}"; ValueType: string; ValueName: ""; ValueData: "VHS Capture Studio Project"; Flags: uninsdeletekey; Tasks: associatevhs
+Root: HKA; Subkey: "Software\Classes\{#ProjectProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#ProgramExe}"",0"; Tasks: associatevhs
+Root: HKA; Subkey: "Software\Classes\{#ProjectProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#ProgramExe}"" ""%1"""; Tasks: associatevhs
+Root: HKA; Subkey: "Software\Classes\Applications\{#ProgramExe}"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#ProductName}"; Flags: uninsdeletevalue; Tasks: associatevhs
+Root: HKA; Subkey: "Software\Classes\Applications\{#ProgramExe}\SupportedTypes"; ValueType: string; ValueName: ".vhs"; ValueData: ""; Flags: uninsdeletevalue; Tasks: associatevhs
+Root: HKA; Subkey: "Software\Classes\Applications\{#ProgramExe}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#ProgramExe}"" ""%1"""; Flags: uninsdeletevalue; Tasks: associatevhs
 
 [Files]
 Source: "{#Payload}\*"; DestDir: "{app}"; Excludes: "*.pdb,ffmpeg.exe,ffprobe.exe,ffplay.exe,mpv.exe"; Flags: ignoreversion recursesubdirs createallsubdirs

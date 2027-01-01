@@ -184,7 +184,7 @@ internal static class EditorChecks
                 var args=new List<string>{"-v","error","-filter_threads","1","-f","lavfi","-i","color=c=0xA050A0:s=16x16:d=0.1"};
                 if(adjustment.Video() is {Length:>0} filter)args.AddRange(["-vf",filter]);
                 args.AddRange(["-frames:v","1","-threads","1","-pix_fmt","rgb24","-f","rawvideo",raw]);
-                await tools.Run(ff,args,default);
+                await tools.Run(ff,args.ToArray(),default);
                 return File.ReadAllBytes(raw);
             }
             var originalPatch=await ColorPatch("color-neutral",new());

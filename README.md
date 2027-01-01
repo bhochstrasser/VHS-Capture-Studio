@@ -1,6 +1,6 @@
 # VHS Capture Studio
 
-**v1.5.0** · Windows x64 · [Installation](#installation) · [Release notes](CHANGELOG.md) · [MIT License](LICENSE)
+**v1.6.0** · Windows x64 · [Installation](#installation) · [Release notes](CHANGELOG.md) · [MIT License](LICENSE)
 
 **Capture faithfully. Restore carefully. Preserve permanently.**
 
@@ -10,9 +10,21 @@ VHS Capture Studio is a Windows application for digitizing VHS tapes. Record a l
 
 [Watch the 5:06 demonstration](https://www.spryguy.com/public/VCS-Demonstration.mp4) · Follow a basketball tape from the VCR to the finished MP4.
 
-[Capture your first tape](docs/capture.md) · [Edit and restore](docs/edit.md) · [Export and verify](docs/export.md)
+[Capture your first tape](docs/capture.md) · [Projects](docs/projects.md) · [Edit video](docs/edit.md) · [Restore audio](docs/audio.md) · [Export and verify](docs/export.md)
 
-## New in v1.5.0 — Advanced audio restoration
+## New in v1.6.0 — Portable projects and recovery
+
+- **Save a complete editing project.** A `.vhs` file remembers your linked recordings, video ranges, audio sections, restoration, replacement WAV settings, supported export options and ordered cross-recording assembly.
+- **Manage sources in the editor.** Add compatible recordings from any available folder, switch immediately from the source selector, remove a recording without deleting it, or restore previous edits when re-adding it.
+- **Recover interrupted work.** Local recovery checkpoints retain valid applied unsaved changes. Open a recovered copy, confirm saving over an unchanged original, or save as a different project. Safe overwrite keeps the previous revision in a `.bak`.
+- **Find moved recordings.** Locate and verify missing recording or WAV references without editing the original media. Recent projects, descriptive Undo/Redo and optional Windows `.vhs` association make projects easier to revisit.
+- **Compare and restore audio.** Dedicated section A/B, matched mapping and levels, change-aware Update, and direct WAV/original audition. Supported single-source MP4 and restored/replacement MKV workflows can keep original audio as a secondary track.
+
+[![VHS Capture Studio 1.6.0 with a named multi-source project](Screenshots/Projects/PJ-01-project-overview.png)](docs/projects.md)
+
+[Create, save, recover and manage projects](docs/projects.md) · [Complete Audio Tools guide](docs/audio.md) · [What's new in 1.6.0](CHANGELOG.md#v160--portable-projects-recovery-and-audio-workflow-improvements)
+
+## Highlights from v1.5.0 — Advanced audio restoration
 
 - **Interactive audio waveform and spectrum.** Seek, zoom, follow the playhead, fit the current range, and inspect original-channel frequency peaks to identify hum and other noise.
 - **Five-band parametric EQ.** Adjust frequency, gain and Q, preview the response, save presets and measure the original and draft-EQ spectra over the same interval.
@@ -21,9 +33,7 @@ VHS Capture Studio is a Windows application for digitizing VHS tapes. Record a l
 - **Flexible channel mapping.** Copy the clear channel to both speakers, inherit recording mapping independently in custom ranges, or silence a range with no meaningful soundtrack. Original playback and source analysis remain available.
 - **Restored MP4 exports.** Apply the saved full chain to individual ranges, same-recording joins and session assemblies. Lossless MKV still preserves the unprocessed source. Ordinary video playback previews mapping, EQ and levels; offline cleanup is heard in complete A/B and restored exports.
 
-[![Interactive stereo waveform with the Audio Tools editor](Screenshots/38-Interactive-Stereo-Waveform.png)](docs/edit.md#original-audio-waveform)
-
-[Restore a soundtrack](docs/audio.md) · [Compare the complete audio chain](docs/audio.md#complete-restoration-for-mp4) · [Export and verify](docs/export.md)
+[Restore a soundtrack](docs/audio.md) · [Export and verify](docs/export.md)
 
 ## Highlights from 1.4 — Multi-recording editing and assembly
 
@@ -32,8 +42,6 @@ VHS Capture Studio is a Windows application for digitizing VHS tapes. Record a l
 - Export a compatible lossless FFV1/PCM assembly or a restored H.264, H.265 or AV1 MP4. Mixed video dimensions, aspect ratios and cadences can be fitted to a common progressive canvas and cadence without stretching. Audio compatibility requirements still apply.
 - Finish MP4 assemblies with optional outer fades, fade-to-black or crossfade transitions, loudness normalization and audio offset. Decode verification and source protection remain in place.
 - Shuttle forward or backward at 1×, 2×, 4× or 8× and step frames with the selected multiplier. Remux troublesome VOBs without re-encoding when reverse playback is unreliable.
-
-[![Session assembly with a proportional timeline of ranges from multiple recordings](Screenshots/35-Session-Assembly_Timeline.png)](docs/edit.md#session-assembly)
 
 [Multi-recording sessions and assembly](docs/edit.md#multi-recording-sessions) · [Playback shuttle](docs/edit.md#playback-shuttle)
 
@@ -44,15 +52,11 @@ VHS Capture Studio is a Windows application for digitizing VHS tapes. Record a l
 - Use optional, strictly verified archival recovery to retain recognized original disc/stream errors in clearly labeled MKVs when the compressed streams and required timing checks match. This is preservation, not repair; standard strict verification is the default.
 - Correct color casts with Temperature and Tint, enter exact restoration values with the keyboard, and navigate saved ranges more easily.
 
-[![Color restoration comparison: restored picture on the left and original magenta cast on the right](Screenshots/32-Temperature-and-Tint-Restoration-Split.png)](docs/edit.md#correct-a-color-cast)
-
-*Restored (left) · Original (right), shown as a static comparison.*
-
 [DVD import and chapters](docs/edit.md#import-dvd-titles) · [Correct a color cast](docs/edit.md#correct-a-color-cast)
 
-These three milestones are included in the consolidated 1.5.0 release. See [release notes](CHANGELOG.md#v150--2026-12-29) for the full summary and development history.
+These three milestones were included in the consolidated 1.5.0 release and remain in 1.6.0. See [release notes](CHANGELOG.md#v150--2026-12-29) for the full summary and development history.
 
-## New in v1.2.1
+## Installer improvements from v1.2.1
 
 **Internet access is required during installation and upgrades.** Setup downloads FFmpeg Full, FFprobe and the standard x64 build of mpv directly from their publishers. It verifies both archives before installation. The .NET runtime, Python, NumPy and SciPy are included in the installer. Local capture, playback and restoration work offline after setup. Open **Settings** to see exactly which copies VCS uses. Capture hardware still needs its own driver.
 
@@ -62,14 +66,14 @@ These three milestones are included in the consolidated 1.5.0 release. See [rele
 
 A single tape can hold a quiet conversation, a wedding toast through a loud PA and a burst of static between them. **Audio Tools** lets you give each passage its own treatment while keeping the original capture intact.
 
-[![Saved audio sections with two filters applied to a wedding toast](Screenshots/22-Audio-Sections.png)](docs/audio.md)
+[![Audio Tools in VHS Capture Studio 1.6.0 with original audio waveform and restoration controls](Screenshots/AudioTools/AT-01-overview.png)](docs/audio.md)
 
 - **[Quiet recording gaps](docs/audio.md#review-recording-gaps).** Review orange markers with two seconds of context on each side. Silence or attenuate the gaps you choose, individually or in one undoable batch.
 - **[Restore one scene](docs/audio.md#restore-one-scene).** Set a global preset, combine filters in order or bypass processing for a passage you want to keep as recorded.
 - **[Fix one-sided audio](docs/audio.md#correct-the-channels).** Copy the clear channel to both speakers, swap channels, adjust gain or limit peaks.
 - **[Listen before exporting](docs/audio.md#preview-and-save).** Preview 30 seconds, save a restored WAV or remux the soundtrack into a new MKV without re-encoding the video.
 
-[Audio Tools overview](Screenshots/19-Audio-Tools-Overview.png) · [Clipping analysis](docs/edit.md#scan-for-clipping) · [External WAV workflow](docs/edit.md#replace-the-whole-soundtrack) · [Light mode](Screenshots/25-Light-Mode.png)
+[Audio Tools overview](Screenshots/AudioTools/AT-01-overview.png) · [Clipping analysis](docs/audio.md#clipping-analysis) · [External WAV workflow](docs/audio.md#external-wav-workflow) · [Light mode](Screenshots/AudioTools/AT-30-light-mode.png)
 
 ## One tape, several ways to keep it
 
@@ -86,12 +90,12 @@ Imagine a tape with two basketball games and a few minutes of static between the
 
 ## Installation
 
-1. Download `VCS-1.5.0-win-x64-Online-Setup.exe` from the [v1.5.0 release](https://github.com/bhochstrasser/VHS-Capture-Studio/releases/tag/v1.5.0). Choose the installer under **Assets**.
+1. Download `VCS-1.6.0-win-x64-Online-Setup.exe` from the [v1.6.0 release](https://github.com/bhochstrasser/VHS-Capture-Studio/releases/tag/v1.6.0). Choose the installer under **Assets**.
 2. Close VCS and run the installer. Allow Setup to connect to Gyan and GitHub. Keep about 2 GB free for temporary files. If a download fails, check your connection and choose **Retry**. If a checksum error persists, stop and check for an updated installer.
 3. If you're capturing from a VCR, install the driver for your capture device. You can open an existing recording without capture hardware.
 4. Choose a workspace and [run a 30-second test](docs/capture.md#3-run-a-30-second-test) before recording a full tape.
 
-**Upgrading?** VCS can keep your saved paths. To switch to the installed copies, open **Settings** and select **Use bundled tools** for FFmpeg and FFprobe, **Reset path** for mpv and [**Use bundled Python**](docs/audio.md#choose-a-workflow). Check the paths shown under each tool.
+**Upgrading?** VCS can keep your saved paths. Setup optionally registers `.vhs` project files with Windows Open with. Existing media and edit files remain separate. To switch to the installed copies, open **Settings** and select **Use bundled tools** for FFmpeg and FFprobe, **Reset path** for mpv and [**Use bundled Python**](docs/audio.md#choose-a-workflow). Check the paths shown under each tool.
 
 <details>
 <summary>What does Setup install?</summary>
@@ -120,12 +124,13 @@ Look in `bin\Installer` for the online installer and its SHA-256 checksum.
 
 ## Illustrated guide
 
-The guide follows a short basketball recording from live input to a verified AV1 export, with additional examples of DVD import, family-film restoration and multi-recording assembly. The new feature screenshots show v1.5.0. Earlier capture, installation and editing walkthroughs show v0.9.8, v1.2.0 and v1.2.1, so some controls may look different.
+The guide follows a short basketball recording from live input to a verified AV1 export. Open **Audio Tools** in the editor to [restore a soundtrack](docs/audio.md). The Audio Tools and Projects manuals are illustrated with v1.6.0 screenshots. The capture settings and installation screenshots show v1.2.1. Earlier walkthroughs show v0.9.8 and v1.2.0, so some controls may look different.
 
 1. [Set up a workspace, test the signal, and record with a timer](docs/capture.md)
 2. [Mark ranges and adjust the sound of one scene](docs/edit.md)
-3. [Choose a format, join clips, and check the finished file](docs/export.md)
-4. [Restore a soundtrack with waveform analysis, EQ, broadband cleanup and A/B comparison](docs/audio.md)
+3. [Save a project and manage multiple recordings](docs/projects.md)
+4. [Restore, compare and replace audio](docs/audio.md)
+5. [Choose a format, join clips, and check the finished file](docs/export.md)
 
 [Build and test instructions](docs/testing.md) · [Roadmap](VCS-TODO.md)
 

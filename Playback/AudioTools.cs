@@ -69,6 +69,8 @@ internal sealed partial class RangeExport
         var folder=Path.GetDirectoryName(dest)!;
         CheckSpace(folder);
         var original=await TrackInfo.Read(probe,source.FullPath,log,token);
+        int originalIndex=KeepOriginalAudio && !wav && !test?await OriginalAudioIndex(source.FullPath,token):-1;
+        string? originalCodec=originalIndex>=0?(await AudioStreams(source.FullPath,token))[originalIndex].Codec:null;
         if(original.Video=="")throw new InvalidDataException("No video stream.");
         var track=wav && replacement==null?original:await TrackInfo.Read(probe,replacement?.FullPath??throw new IOException("Choose a WAV first."),log,token);
         if(track.Rate<=0 || track.Channels<=0 || track.Duration<=0)throw new InvalidDataException("No readable audio track.");
@@ -143,7 +145,7 @@ internal sealed partial class RangeExport
                     $"[0:a:0]aresample=async=1:first_pts=0,{format},{fill},"+
                     $"aeval='if(between(n,{first},{last-1}),0,val(ch))':c=same[base];"+
                     clean+"[new];[base][new]amix=inputs=2:duration=first:normalize=0[out]";
-                args.AddRange(["-filter_complex",graph,"-map","0:V:0","-map","[out]","-map_chapters",test?"-1":"0","-c:a",pcm]);
+                args.AddRange(["-filter_complex",graph,"-map","0:V:0","-map","[out]","-map_chapters",test?"-1":"0","-c:a:0",pcm]);
             }
             else
             {
@@ -153,10 +155,15 @@ internal sealed partial class RangeExport
                 // Align the WAV once, then pad or trim only audio. Never shorten the master video.
                 string filter=prefix+"asetpts=PTS-STARTPTS,"+(skip<0?$"adelay={(long)Math.Round(-skip*track.Rate)}S:all=1,":"")+
                     "apad,atrim=duration="+Seconds(duration);
-                args.AddRange(["-af",filter,"-c:a",pcm]);
+                args.AddRange(["-filter:a:0",filter,"-c:a:0",pcm]);
             }
             if(test)args.AddRange(["-t",Seconds(duration),"-c:v","ffv1","-level","3","-fps_mode","passthrough"]);
             else args.AddRange(["-c:v","copy"]);
+            if(originalIndex>=0)
+            {
+                args.AddRange(["-map",$"0:a:{originalIndex}","-c:a:1","copy"]);
+                LabelDualAudio(args,false);
+            }
             args.AddRange(["-f","matroska",part]);
         }
         try
@@ -173,6 +180,7 @@ internal sealed partial class RangeExport
             if(actual.Rate!=outputTrack.Rate || actual.Channels!=outputTrack.Channels || Math.Abs(actual.Duration-duration)>.25 ||
                !wav && (actual.Video!=(test?"ffv1":original.Video) || Math.Abs(actual.VideoLength-duration)>.3 || Math.Abs(actual.Offset)>100))
                 throw new InvalidDataException("Output track or duration verification failed. Check source timestamps.");
+            if(originalIndex>=0)await VerifyDualAudio(part,originalCodec,token);
             var verify=new ExportClock("Verifying",duration,report);
             var decode=wav?new List<string>{"-v","error","-nostdin","-xerror","-progress","pipe:1","-i",part,"-map","0:a:0","-f","null","-"}:
                 DecodeArgs(part,false,lossless:true);

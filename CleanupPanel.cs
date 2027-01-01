@@ -100,6 +100,12 @@ public partial class MainWindow
         if(reload)
         {
             cleanupScopeKey=key;lastSavedCleanup=SavedCleanup;
+            // Section filters share these controls. Automatic scope changes must preserve the draft.
+            if(!force && (SectionMode.SelectedIndex==7 || extraModes.Contains("ffmpeg")))
+            {
+                RefreshEditCleanup();
+                return;
+            }
             FillCleanup(SavedCleanup);
             CleanEditStatus.Text="Saved cleanup loaded.";
             DraftPreviewStatus.Text="";
@@ -149,7 +155,7 @@ public partial class MainWindow
                 if(!EqRangeReady)return;
                 var list=new List<Cut>(cuts);
                 list[selectedRange]=DraftCut() with{Custom=RangeOverrideLook with{Cleanup=normalized},Bypass=false};
-                if(!CommitRanges(list,selectedRange))return;
+                if(!CommitRanges(list,selectedRange,"Apply range cleanup"))return;
             }
             else
             {

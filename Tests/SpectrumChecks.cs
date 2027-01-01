@@ -46,6 +46,14 @@ internal static class SpectrumChecks
         check(Math.Abs(decoded.Frames/(double)rate-1.5)<.01&&Math.Abs(decoded.Peaks(1,500)[0].Hz-120)<.5,
             "Spectrum trims to video-relative interval without inserting leading silence");
         var eq=EqProfile.Flat with{B2=new(true,120,-12,8)};
+        var fast=AudioSpectrum.Args(path,track,3600,5,eq);
+        check(Array.IndexOf(fast,"-ss")>=0 && Array.IndexOf(fast,"-ss")<Array.IndexOf(fast,"-i") &&
+            fast.Any(a=>a.StartsWith("atrim=start=3600:end=3605")),"Late EQ uses input seek with exact video-relative trim");
+        check(!AudioSpectrum.Args(path,track,1,2).Contains("-ss"),"No negative preroll");
+        var late=await AudioSpectrum.Read(ff,clip,track,3.5,.75,Console.WriteLine,default);
+        var lateEq=await AudioSpectrum.Read(ff,clip,track,3.5,.75,Console.WriteLine,default,eq);
+        check(late.Comparable(lateEq) && Math.Abs(late.Frames-36000)<50 &&
+              Math.Abs(lateEq.BinLevel(1,120)-late.BinLevel(1,120)+12)<1,"Late seek preserves EQ window and tone");
         var measured=await AudioSpectrum.Read(ff,clip,track,0,2,Console.WriteLine,default,eq);
         check(decoded.Comparable(measured),"EQ measurement repeats the exact original sample interval");
         double delta=measured.BinLevel(1,120)-decoded.BinLevel(1,120);

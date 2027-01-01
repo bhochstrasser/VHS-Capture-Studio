@@ -127,13 +127,19 @@ internal sealed class AudioSpectrum
     internal bool Comparable(AudioSpectrum other)=>Rate==other.Rate&&Channels==other.Channels&&Frames==other.Frames&&Size==other.Size;
     internal double BinLevel(int channel,double hz)=>Levels[channel][Math.Clamp((int)Math.Round(hz/BinHz),0,Size/2)];
 
-    internal static string[] Args(string path,TrackInfo track,double start,double duration,EqProfile? eq=null)
+    internal static string[] Args(string path,TrackInfo track,double start,double duration,EqProfile? eq=null,bool fast=true)
     {
         string Sec(double t)=>t.ToString("0.######",CultureInfo.InvariantCulture);
         // Video-relative PTS as in the waveform. Trim only actual source audio:
         // no padding, channel remapping, restoration or resampling.
         string chain=eq?.Filter(track.Rate)??"";
-        return ["-nostdin","-hide_banner","-v","error","-xerror","-copyts","-itsoffset",Sec(-track.VideoStart),"-i",path,
+        // Seek by absolute stream time. Preserve packet timestamps for the existing
+        // video-relative trim. Allow decoder preroll and avoid discontinuous DVD clocks.
+        double seekAt=track.VideoStart+start-3;
+        string[] seek=fast && start>3 && seekAt>0 && double.IsFinite(seekAt) &&
+            !path.EndsWith(".vob",StringComparison.OrdinalIgnoreCase)
+            ? ["-seek_timestamp","1","-ss",Sec(seekAt),"-noaccurate_seek"] : [];
+        return ["-nostdin","-hide_banner","-v","error","-xerror","-copyts","-itsoffset",Sec(-track.VideoStart),..seek,"-i",path,
             "-map","0:a:0","-vn","-af","atrim=start="+Sec(start)+":end="+Sec(start+duration)+",asetpts=N/SR/TB"+(chain==""?"":","+chain),
             "-t",Sec(duration),"-c:a","pcm_f32le","-f","f32le","pipe:1"];
     }
@@ -146,36 +152,54 @@ internal sealed class AudioSpectrum
             track.Rate is <1000 or >MaxRate||track.Channels is <1 or >2)
             throw new InvalidDataException("Select a valid mono/stereo interval up to 10 seconds.");
         int limit=(int)(Math.Ceiling(duration*track.Rate)+track.Rate/10)*track.Channels*4;
-        var psi=new ProcessStartInfo(ffmpeg){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
-        foreach(string arg in Args(clip.FullPath,track,start,duration,eq))psi.ArgumentList.Add(arg);
-        log($"Spectrum · {clip.FullPath} · {start:F3} + {duration:F3} s · {(eq==null?"original":"draft EQ only")}");
-        using var process=Process.Start(psi)??throw new IOException("Could not start FFmpeg.");
-        void Kill(){try{if(!process.HasExited)process.Kill(true);}catch(Exception ex){log(ex.Message);}}
-        using var registration=token.Register(Kill);
-        var errors=process.StandardError.ReadToEndAsync();
-        try
+        var args=Args(clip.FullPath,track,start,duration,eq);
+        if(args.Contains("-ss"))
         {
-            using var pcm=new MemoryStream(Math.Min(limit,1024*1024));
-            byte[] buffer=new byte[65536];
-            int n;
-            while((n=await process.StandardOutput.BaseStream.ReadAsync(buffer.AsMemory(),token))>0)
-            {
-                if(pcm.Length+n>limit)throw new InvalidDataException("Spectrum audio exceeded the requested interval.");
-                pcm.Write(buffer,0,n);
-            }
-            await process.WaitForExitAsync(token);
-            string error=await errors;
-            token.ThrowIfCancellationRequested();
-            if(process.ExitCode!=0||!string.IsNullOrWhiteSpace(error)){log(error);throw new IOException("Spectrum decode failed. See Open logs.");}
-            var result=Analyze(pcm.GetBuffer().AsSpan(0,(int)pcm.Length),track.Rate,track.Channels,token);
-            Edits.CheckSource(clip);
-            log($"Spectrum complete · {result.Frames:N0} samples/channel · {result.Windows} FFT windows");
-            return result;
+            try { return await Decode(args,true); }
+            catch(IOException ex) when(!token.IsCancellationRequested)
+            { log("Spectrum seek failed, retrying sequentially: "+ex.Message); }
+            catch(InvalidDataException ex) when(!token.IsCancellationRequested)
+            { log("Spectrum seek incomplete, retrying sequentially: "+ex.Message); }
+            args=Args(clip.FullPath,track,start,duration,eq,false);
         }
-        finally
+        return await Decode(args,false);
+
+        async Task<AudioSpectrum> Decode(string[] input,bool seeking)
         {
-            Kill();await process.WaitForExitAsync();
-            try{await errors;}catch(Exception ex){log(ex.Message);}
+            token.ThrowIfCancellationRequested();
+            var psi=new ProcessStartInfo(ffmpeg){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
+            foreach(string arg in input)psi.ArgumentList.Add(arg);
+            log($"Spectrum · {(seeking?"seek":"sequential")} · {clip.FullPath} · {start:F3} + {duration:F3} s · {(eq==null?"original":"draft EQ only")}");
+            using var process=Process.Start(psi)??throw new IOException("Could not start FFmpeg.");
+            void Kill(){try{if(!process.HasExited)process.Kill(true);}catch(Exception ex){log(ex.Message);}}
+            using var registration=token.Register(Kill);
+            var errors=process.StandardError.ReadToEndAsync();
+            try
+            {
+                using var pcm=new MemoryStream(Math.Min(limit,1024*1024));
+                byte[] buffer=new byte[65536];
+                int n;
+                while((n=await process.StandardOutput.BaseStream.ReadAsync(buffer.AsMemory(),token))>0)
+                {
+                    if(pcm.Length+n>limit)throw new InvalidDataException("Spectrum audio exceeded the requested interval.");
+                    pcm.Write(buffer,0,n);
+                }
+                await process.WaitForExitAsync(token);
+                string error=await errors;
+                token.ThrowIfCancellationRequested();
+                if(process.ExitCode!=0||!string.IsNullOrWhiteSpace(error)){log(error);throw new IOException("Spectrum decode failed. See Open logs.");}
+                if(seeking && pcm.Length < (duration-.005)*track.Rate*track.Channels*4)
+                    throw new InvalidDataException("Short audio window after seek.");
+                var result=Analyze(pcm.GetBuffer().AsSpan(0,(int)pcm.Length),track.Rate,track.Channels,token);
+                Edits.CheckSource(clip);
+                log($"Spectrum complete · {result.Frames:N0} samples/channel · {result.Windows} FFT windows");
+                return result;
+            }
+            finally
+            {
+                Kill();await process.WaitForExitAsync();
+                try{await errors;}catch(Exception ex){log(ex.Message);}
+            }
         }
     }
 }

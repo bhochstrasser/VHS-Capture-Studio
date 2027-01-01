@@ -14,6 +14,15 @@ void Check(bool ok, string name)
 }
 try
 {
+    if(args.Contains("--section-ab-only")){await SectionComparisonChecks.Run(Check,temp.FullName);Console.WriteLine($"{passed} checks passed.");return;}
+    if(args.Contains("--audio-only")){await AudioToolsChecks.Run(Check,temp.FullName);Console.WriteLine($"{passed} checks passed.");return;}
+    if(args.Contains("--editor-only")){await EditorChecks.Run(Check);Console.WriteLine($"{passed} checks passed.");return;}
+    if(args.Contains("--history-only")){HistoryLabelChecks.Run(Check);Console.WriteLine($"{passed} checks passed.");return;}
+    ProjectChecks.Run(Check,temp.FullName);
+    ProjectRecoveryChecks.Run(Check,temp.FullName);
+    ProjectMembershipChecks.Run(Check,temp.FullName);
+    HistoryLabelChecks.Run(Check);
+    if(args.Contains("--project-only")){Console.WriteLine($"{passed} checks passed.");return;}
     WorkspaceSelectionChecks.Run(Check);
     SessionAssemblyChecks.Run(Check);
     await SessionAssemblyExportChecks.Run(Check,temp.FullName);
@@ -22,6 +31,7 @@ try
     DvdChecks.Run(Check,temp.FullName);
     ChapterChecks.Run(Check);
     await AudioToolsChecks.Run(Check,temp.FullName);
+    await SectionComparisonChecks.Run(Check,temp.FullName);
     await WaveformChecks.Run(Check,temp.FullName);
     MonitorViewportChecks.Run(Check);
     EqualizerChecks.Run(Check,temp.FullName);

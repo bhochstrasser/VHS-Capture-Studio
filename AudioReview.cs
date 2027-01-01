@@ -21,11 +21,22 @@ public partial class MainWindow
         policy=SectionPolicy.SelectedIndex,mode=SectionMode.SelectedIndex,fade=SectionFade.SelectedIndex,extraModes,
         filters=SectionMode.SelectedIndex==7 || extraModes.Contains("ffmpeg") ? CleanupSettings:null
     });
-    private bool DirtyAudio()=>!sectionLocked && savedDraft!=null && savedDraft!=AudioSignature();
-    private void RememberAudio(){savedDraft=AudioSignature();UnsavedAudio.Text="";}
+    private bool DirtyAudio()
+    {
+        if(sectionLocked || savedDraft==null || savedDraft==AudioSignature())return false;
+        int index=SectionList.SelectedIndex;
+        if(index>=0 && index<sectionPlan.Length)
+        {
+            try{return !SoundSection.Same(sectionPlan[index],ReadSectionDraft());}
+            catch(Exception ex) when(ex is IOException or InvalidDataException or FormatException or ArgumentException or IndexOutOfRangeException){}
+        }
+        return true;
+    }
+    private void RememberAudio(){savedDraft=AudioSignature();UpdateWarning();}
     private void UpdateWarning()
     {
-        UnsavedAudio.Text=DirtyAudio()?"Unsaved changes · "+(SectionList.SelectedIndex<0?"Save new":"Update")+" before previewing.":"";
+        UnsavedAudio.Text=DirtyAudio()?"Unsaved changes · "+(SectionList.SelectedIndex<0?"Save new":"Update")+" to keep changes. Section A/B auditions the draft.":"";
+        RefreshAudioCommandState();
     }
     private void SetupReview()
     {
@@ -44,9 +55,9 @@ public partial class MainWindow
             DrawHits();
         };
         foreach(var box in new[]{SectionTitle,SectionIn,SectionOut})box.TextChanged+=(_,_)=>UpdateWarning();
-        foreach(var box in new[]{SectionMode,SectionPolicy,SectionFade,CleanHigh,CleanLow,CleanNoise,CleanHum})
+        foreach(var box in new[]{SectionMode,SectionPolicy,SectionFade,CleanHigh,CleanLow,CleanNoise,CleanHum,CleanFloor,CleanSmooth})
             box.SelectionChanged+=(_,_)=>{if(box==SectionMode)ShowChain(0);UpdateWarning();};
-        foreach(var check in new[]{SectionOn,CleanThump,CleanSpeech,CleanCompress,CleanClicks})
+        foreach(var check in new[]{SectionOn,CleanThump,CleanSpeech,CleanCompress,CleanClicks,CleanTrack})
         {check.Checked+=(_,_)=>UpdateWarning();check.Unchecked+=(_,_)=>UpdateWarning();}
     }
     private void SetChain(string[] extra,int selected)

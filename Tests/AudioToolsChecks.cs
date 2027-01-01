@@ -48,6 +48,19 @@ internal static class AudioToolsChecks
         async Task<string> Hash(string file)=>await tools.Run(ff,["-v","error","-i",file,"-map","0:v:0","-c","copy","-f","hash","-"],default);
         string hash=await Hash(path);
         check(hash.Contains("SHA256=") && hash==await Hash(output),"Remux preserves video packet bytes");
+        // Preserve the exact original stream while independently aligning restored audio.
+        var dualJob=new RangeExport(ff,probe,Console.WriteLine){KeepOriginalAudio=true};
+        string dual=path+".dual.mkv";
+        await dualJob.AudioFile(AudioAction.Remux,source,music,dual,0,4,50,null,_=>{},default);
+        async Task<string> AudioHash(string file,int index)=>await tools.Run(ff,
+            ["-v","error","-i",file,"-map",$"0:a:{index}","-c","copy","-f","hash","-"],default);
+        check(hash==await Hash(dual) && await AudioHash(path,0)==await AudioHash(dual,1),"Dual MKV copies both original video and original audio bytes");
+        string dualAgain=path+".dual-again.mkv";
+        await dualJob.AudioFile(AudioAction.Remux,ClipOf(dual),music,dualAgain,0,4,50,null,_=>{},default);
+        check(await AudioHash(path,0)==await AudioHash(dualAgain,1),"Remuxing a dual MKV retains its original track, not restored track");
+        var dualArgs=RangeExport.Arguments(dual,new Cut("Dual",0,4),OutputKind.Software,false,dual+".mp4",
+            new Restoration(Mapping:AudioMapping.Silence),options:new OutputSettings(Codec:VideoCodec.H264,Speed:3),originalIndex:1);
+        check(dualArgs.Contains("0:a:1") && dualArgs.Contains("-filter:a:0") && dualArgs.Contains("handler_name=Original Audio"),"MP4 maps original separately and isolates primary filters");
         var comparison=path+".ab.mkv";
         var eq=EqProfile.Flat with{B1=new EqBand(true,440,-12,2)};
         var compareLook=new Restoration(Mapping:AudioMapping.Right,Eq:eq,Gain:-3,Limiter:true);
@@ -93,6 +106,52 @@ internal static class AudioToolsChecks
         // Explicitly silent and inherited mapped/cleaned ranges must retain layout
         // and timing when joined, including a mono source expanded to stereo.
         string encoders=await tools.Run(ff,["-hide_banner","-encoders"],default);
+        if(encoders.Contains("libx264"))
+        {
+            await tools.Run(ff,dualArgs.ToArray(),default);
+            string layout=await tools.Run(probe,["-v","error","-select_streams","a","-show_entries",
+                "stream=codec_name:stream_tags=handler_name:stream_disposition=default","-of","json",dual+".mp4"],default);
+            using var layoutDoc=System.Text.Json.JsonDocument.Parse(layout);
+            var tracks=layoutDoc.RootElement.GetProperty("streams");
+            check(tracks.GetArrayLength()==2 &&
+                tracks[0].GetProperty("disposition").GetProperty("default").GetInt32()==1 &&
+                tracks[1].GetProperty("disposition").GetProperty("default").GetInt32()==0 &&
+                tracks[1].GetProperty("tags").GetProperty("handler_name").GetString()=="Original Audio","Dual MP4 stream names and default");
+            var dualInfo=PlaybackInfo.Parse(await tools.Run(probe,["-v","quiet","-show_streams","-show_format","-of","json",dual],default));
+            string staged=path+".primary.wav";
+            await job.Sections(source,music,[partA with{Mode="mute"}],"",AudioAction.Extract,staged,0,4,50,_=>{},default,forMp4:true);
+            var direct=new RangeExport(ff,probe,Console.WriteLine){PrimaryWave=staged,KeepOriginalAudio=true,
+                PreferNvdec=false,Settings=new(VideoCodec.H264,3,Scan:ScanMode.Frame)};
+            var inputInfo=PlaybackInfo.Parse(await tools.Run(probe,["-v","quiet","-show_streams","-show_format","-of","json",path],default));
+            foreach(bool reordered in new[]{false,true})
+            {
+                string name=reordered?"Reordered":"Direct";
+                Cut[]? pieces=reordered?[new("Late",2,4),new("Early",0,2)]:null;
+                await direct.One(source,new(name,0,4),root,OutputKind.Software,inputInfo,_=>{},default,
+                    new(Mapping:AudioMapping.Silence),join:pieces);
+                for(int n=0;n<2;n++)
+                {
+                    string directSamples=Path.Combine(root,name+n+".raw");
+                    await tools.Run(ff,["-v","error","-i",Path.Combine(root,name+".mp4"),"-map","0:a:"+n,
+                        "-ar","48000","-ac","1","-f","s16le",directSamples],default);
+                    var directBytes=File.ReadAllBytes(directSamples);
+                    bool Audible(int sec)=>Enumerable.Range(sec*48000+12000,12000).Any(i=>Math.Abs((int)BitConverter.ToInt16(directBytes,i*2))>500);
+                    check(Audible(0) && Audible(reordered?3:1)==(n==1),"Saved mute follows source time, original retained · "+name+" track "+n);
+                }
+            }
+            var cutsDual=new[]{new Cut("First",0,2),new Cut("Second",2,4)};
+            foreach(bool cross in new[]{false,true})
+            {
+                string joinedDual=dual+(cross?".cross.mp4":".joined.mp4");
+                var settings=new OutputSettings(Codec:VideoCodec.H264,Speed:3,Scan:ScanMode.Frame);
+                var joinArgs=RangeExport.Joined(dual,cutsDual,OutputKind.Software,dualInfo,joinedDual,new(),
+                    new Finishing(Between:cross ? .5 : 0,Cross:cross),settings,originalIndex:1);
+                await tools.Run(ff,joinArgs.ToArray(),default);
+                string trackCount=await tools.Run(probe,["-v","error","-select_streams","a","-show_entries","stream=codec_name","-of","csv=p=0",joinedDual],default);
+                check(trackCount.Split('\n',StringSplitOptions.RemoveEmptyEntries).Length==2,"Joined dual MP4 "+cross);
+            }
+        }
+
         if(encoders.Contains("libx264"))
         {
             foreach(bool mono in new[]{false,true})

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -14,7 +15,6 @@ public partial class MainWindow
     private async void CompareCompleteAudio(object sender,RoutedEventArgs e)
     {
         if(exporting!=null||movieClip is not Clip clip||!movieReady||sourceSound is not {Rate:>0} source)return;
-        double scroll=AudioToolView.VerticalOffset;
         double start=position,end=Math.Min(VideoDuration,start+30);
         string scope=EqRange?(RangeMappingInherited?"Selected range · recording mapping":"Selected range"):"Recording defaults";
         Restoration look;
@@ -32,6 +32,70 @@ public partial class MainWindow
             _=AudioComparison.Chain(look,cleanup,source.Rate);
         }
         catch(Exception ex){DraftPreviewStatus.Text=ex.Message;return;}
+        string chain=look.Mapping==AudioMapping.Silence?"Silence audio":
+            MappingNames[(int)look.Mapping]+(look.Eq?.Active==true?" → EQ":"")+
+            (cleanup.Active?" → "+cleanup.Label:"")+(look.Gain!=0?$" → {look.Gain:+0.0;-0.0} dB":"")+(look.Limiter?" → limiter":"");
+        await RunAudioComparison(DraftPreviewStatus,scope,start,end,"Original","Complete restoration",
+            "B: "+chain,(writer,path,progress,token)=>writer.CompareAudio(clip,path,start,end,look,cleanup,progress,token));
+    }
+
+    private void RefreshSectionComparison()
+    {
+        if(CompareSection==null)return;
+        CompareSection.IsEnabled=audioToolsActive && movieReady && !sectionLocked && !editReadFailed &&
+            !ProjectBusy && sourceSound!=null && (SectionBase.SelectedIndex==1?replacementSound is {Rate:>0}:sourceSound.Rate>0);
+    }
+
+    private async void CompareSectionAudio(object sender,RoutedEventArgs e)
+    {
+        if(!CompareSection.IsEnabled || movieClip is not Clip clip || sourceSound is not TrackInfo source)return;
+        try
+        {
+            var draft=ReadSectionDraft();
+            var plan=sectionPlan.Where((_,i)=>i!=SectionList.SelectedIndex).Append(draft).OrderBy(a=>a.In).ToArray();
+            SoundSection.Validate(plan,VideoDuration);
+            if(!draft.Enabled)throw new IOException("Enable this section to compare its draft restoration.");
+            var levels=recordingLook;
+            if(MasterGain.Value!=levels.Gain || MasterMap.SelectedIndex!=(int)levels.Mapping || (MasterLimit.IsChecked==true)!=levels.Limiter)
+                throw new IOException("Apply recording levels before comparing.");
+            var global=globalSound;
+            if(GlobalPreset.SelectedIndex!=(global==null?0:Array.IndexOf(SoundSection.Keys,global.Mode)+1))
+                throw new IOException("Apply the global preset first.");
+            if(levels.Mapping!=AudioMapping.Silence && (draft.Python || global?.Python==true) && !File.Exists(audioPython))
+                throw new IOException("Choose Python in Settings → Python setup first.");
+            Clip input=clip;
+            int offset=source.Offset;
+            double length=VideoDuration;
+            if(SectionBase.SelectedIndex==1)
+            {
+                if(ReplaceRange || waveFile==null || replacementSound==null ||
+                    !int.TryParse(WaveOffset.Text,out offset) || Math.Abs((long)offset)>60000)
+                    throw new IOException("Choose Entire video and a matching WAV with a valid offset below.");
+                if(Math.Abs(replacementSound.Duration+offset/1000d-length)>.25)
+                    throw new IOException("The WAV must match the full video within 250 ms including offset.");
+                input=waveFile;
+            }
+            // Start inside the section even if the video playhead is elsewhere.
+            double start=position>=draft.In && position<draft.Out-.001?position:draft.In;
+            double end=Math.Min(draft.Out,start+30);
+            bool matched=SectionMatchAB.IsChecked==true;
+            string baseline=matched?"Without section":"Original input";
+            string scope=draft.Name+" · "+(input==clip?"Original recording":"Chosen WAV");
+            string summary=(matched?"A: saved recording mapping, EQ, levels and global preset, without this section.":"A: unprocessed input.")+
+                "\nB: "+draft.Policy+(draft.Policy=="Bypass"?"":" · "+draft.ChainLabel)+
+                " · saved recording mapping, EQ, levels and global preset as applicable.";
+            string interpreter=audioPython;
+            await RunAudioComparison(SectionABStatus,scope,start,end,baseline,"Draft section",summary,
+                (writer,path,progress,token)=>writer.CompareSection(clip,input,draft,interpreter,path,start,end,length,offset,global,levels,matched,progress,token));
+        }
+        catch(FormatException){SectionABStatus.Text="Use hh:mm:ss.fff for both times.";}
+        catch(Exception ex){SectionABStatus.Text=ex.Message;App.Log(ex.ToString());}
+    }
+
+    private async Task RunAudioComparison(TextBlock feedback,string scope,double start,double end,string aLabel,string bLabel,string summary,
+        Func<RangeExport,string,Action<ExportProgress>,CancellationToken,Task> render)
+    {
+        double scroll=AudioToolView.VerticalOffset;
         CancelPreviewRange();
         CancelEqAudition();
         StopWave();
@@ -48,17 +112,17 @@ public partial class MainWindow
             CancelExport.IsEnabled=true;
             ExportFile.Text="Complete audio comparison";
             ExportElapsed.Text="";
-            DraftPreviewStatus.Text="Preparing A/B audio…";
+            feedback.Text="Preparing A/B audio…";
             ShowStage(new("Rendering same interval"));
             IProgress<ExportProgress> progress=new Progress<ExportProgress>(s=>{
                 if(exporting==job&&!job.IsCancellationRequested)ShowStage(s);
             });
-            await Task.Run(()=>writer.CompareAudio(clip,path,start,end,look,cleanup,progress.Report,job.Token));
+            await Task.Run(()=>render(writer,path,progress.Report,job.Token));
             job.Token.ThrowIfCancellationRequested();
             ready=true;
         }
-        catch(OperationCanceledException){DraftPreviewStatus.Text="Preview canceled.";}
-        catch(Exception ex){App.Log(ex.ToString());DraftPreviewStatus.Text=ex.Message;}
+        catch(OperationCanceledException){feedback.Text="Preview canceled.";}
+        catch(Exception ex){App.Log(ex.ToString());feedback.Text=ex.Message;}
         finally
         {
             if(exporting==job)
@@ -76,12 +140,12 @@ public partial class MainWindow
         {
             if(ready)
             {
-                DraftPreviewStatus.Text="Comparing original and complete draft chain.";
-                await ListenComparison(path,scope,start,end,look,cleanup);
-                DraftPreviewStatus.Text="Comparison closed. No settings changed.";
+                feedback.Text="Comparing synchronized audio samples.";
+                await ListenComparison(path,scope,start,end,aLabel,bLabel,summary);
+                feedback.Text="Comparison closed. No settings changed.";
             }
         }
-        catch(Exception ex){App.Log(ex.ToString());DraftPreviewStatus.Text=ex.Message;}
+        catch(Exception ex){App.Log(ex.ToString());feedback.Text=ex.Message;}
         finally
         {
             try{File.Delete(path);}catch(Exception ex){App.Log(ex.Message);}
@@ -92,10 +156,10 @@ public partial class MainWindow
 
     // One mpv instance, one clock, two synchronized PCM tracks. The actual
     // selected track is observed rather than assuming the switch succeeded.
-    private async Task ListenComparison(string path,string scope,double start,double end,Restoration look,AudioCleanup cleanup)
+    private async Task ListenComparison(string path,string scope,double start,double end,string aLabel,string bLabel,string summary)
     {
         using var session=new MpvSession(App.Log);
-        var dialog=new Window{Title="VHS Capture Studio · Complete audio A/B",Owner=this,
+        var dialog=new Window{Title="VHS Capture Studio · Audio A/B",Owner=this,
             WindowStartupLocation=WindowStartupLocation.CenterOwner,SizeToContent=SizeToContent.Height,
             Width=470,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,FontSize=14,
             Background=Background,Foreground=Foreground};
@@ -108,12 +172,9 @@ public partial class MainWindow
             var label=new TextBlock{Text=value,FontSize=size,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)};
             label.Foreground=Foreground;panel.Children.Add(label);return label;
         }
-        Line("Compare original and complete restoration",18).FontWeight=FontWeights.SemiBold;
+        Line("Compare audio restoration",18).FontWeight=FontWeights.SemiBold;
         Line(scope+" · "+Transport.Clock(start)+" – "+Transport.Clock(end),12);
-        string chain=look.Mapping==AudioMapping.Silence?"Silence audio":
-            MappingNames[(int)look.Mapping]+(look.Eq?.Active==true?" → EQ":"")+
-            (cleanup.Active?" → "+cleanup.Label:"")+(look.Gain!=0?$" → {look.Gain:+0.0;-0.0} dB":"")+(look.Limiter?" → limiter":"");
-        Line("B: "+chain,12);
+        Line(summary,12);
         Line("A and B share a looping sample interval. Switching does not restart it. Draft preview only; no settings are saved.",12);
         if(prefs.PlayerMuted)Line("VCS is muted. Close and unmute the main player to listen.",12);
         var status=Line("Opening preview…");
@@ -126,8 +187,8 @@ public partial class MainWindow
             button.Style=(Style)FindResource(typeof(Button));
             button.Click+=(_,_)=>click();host.Children.Add(button);return button;
         }
-        var a=Make(buttons,"A · Original",()=>session.Send("set_property","aid",1));
-        var b=Make(buttons,"B · Complete",()=>session.Send("set_property","aid",2));
+        var a=Make(buttons,"A · "+aLabel,()=>session.Send("set_property","aid",1));
+        var b=Make(buttons,"B · "+bLabel,()=>session.Send("set_property","aid",2));
         var actions=new UniformGrid{Columns=3};panel.Children.Add(actions);
         bool pausedNow=false,closed=false;
         var play=Make(actions,"Pause",()=>session.Send("set_property","pause",!pausedNow));
@@ -145,7 +206,7 @@ public partial class MainWindow
                         if(data.ToString() is "1" or "2")
                         {
                             bool original=data.ToString()=="1";
-                            status.Text=original?"Listening to A · Original":"Listening to B · Complete restoration";
+                            status.Text=original?"Listening to A · "+aLabel:"Listening to B · "+bLabel;
                             a.Style=(Style)FindResource(original?"Primary":(object)typeof(Button));
                             b.Style=(Style)FindResource(original?(object)typeof(Button):"Primary");
                             a.IsEnabled=b.IsEnabled=play.IsEnabled=replay.IsEnabled=true;

@@ -31,6 +31,8 @@ internal static class PlaybackChecks
             check(Transport.SpeedAt(0)==1 && Transport.SpeedAt(1)==2 && Transport.SpeedAt(2)==4 && Transport.SpeedAt(3)==8 && Transport.SpeedAt(9)==8 && Transport.SpeedAt(-1)==1,"Discrete shuttle speeds");
             check(Transport.FrameStep(true,0).SequenceEqual(new object[]{"frame-step"}) &&
                   Transport.FrameStep(false,0).SequenceEqual(new object[]{"frame-back-step"}),"Legacy single-frame commands");
+            foreach(int index in new[]{0,1,2,3})
+                check(Transport.JumpSeconds(-10,index)==-10*Transport.SpeedAt(index) && Transport.JumpSeconds(1,index)==Transport.SpeedAt(index),"Scaled chronological jumps");
             foreach(int index in new[]{1,2,3})
             {
                 int count=Transport.SpeedAt(index);

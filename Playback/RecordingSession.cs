@@ -61,7 +61,7 @@ internal sealed class RecordingSession
     internal RecordingViewState View(int index)=>views[index];
     internal void Remember(int index,RecordingViewState view)=>views[index]=view;
 
-    private static bool SupportedContainer(string path)
+    internal static bool SupportedContainer(string path)
     {
         string extension=Path.GetExtension(path);
         return extension.Equals(".mkv",StringComparison.OrdinalIgnoreCase) ||

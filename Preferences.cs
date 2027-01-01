@@ -56,6 +56,7 @@ public sealed class Preferences
     public CaptureProfile? Profile { get; set; }
     public int Folder { get; set; }
     public bool Light { get; set; }
+    public RecentProjectEntry[] RecentProjects { get; set; } = [];
     public double? X { get; set; }
     public double? Y { get; set; }
     public double Width { get; set; } = 1100;
@@ -82,6 +83,7 @@ public sealed class Preferences
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { p.AssemblyOutputFolder=null; }
             p.SetAssemblyExportSize(p.AssemblyExportWidth,p.AssemblyExportHeight);
             if (string.IsNullOrWhiteSpace(p.MpvPath) || (!File.Exists(p.MpvPath) && File.Exists(PackagedMpv))) p.MpvPath = DefaultMpv;
+            p.RecentProjects = RecentProjectHistory.Normalize(p.RecentProjects);
             p.PlayerVolume = Math.Clamp(p.PlayerVolume, 0, 100);
             if (p.Folder < 0 || p.Folder >= Workspace.Folders.Length + (p.OutputFolder == null ? 0 : 1)) p.Folder = 0;
             if (!double.IsFinite(p.Width) || !double.IsFinite(p.Height) ||

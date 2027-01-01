@@ -1,4 +1,4 @@
-[VHS Capture Studio v1.5.0](../README.md) · [Capture](capture.md) · **Edit** · [Export](export.md)
+[VHS Capture Studio v1.6.0](../README.md) · [Capture](capture.md) · **Edit** · [Export](export.md) · [Projects](projects.md) · [Audio Tools](audio.md)
 
 # Edit the recording
 
@@ -8,13 +8,11 @@ Open the master in **Workspace → Captures** and select **Edit**. A range ident
 
 In Workspace, put the MKV, MP4 and/or standalone unencrypted VOB recordings in one workspace folder, sort the list as desired, then use Ctrl-click or Shift-click to select two or more. Choose **Edit N recordings** (or Enter). The selected files are referenced in the displayed sort order; none is copied, merged or changed. The first source opens paused in the editor.
 
-![Multiple recordings selected together in Workspace](../Screenshots/33-Multi-recording-Workspace-selection.png)
+Choose another recording from the source dropdown above the preview; selecting it automatically opens that source. The active source name and number identify the current recording. Switching discards only explicitly confirmed unapplied drafts, restores the source-local saved ranges and restoration, remembers its selected range, playhead, and checked ranges. Returning sources open paused at forward 1×. The open project retains independent video-range and saved audio-section undo/redo histories for each recording; history and temporary previews are not written in the project file.
 
-Choose another recording from the source selector above the preview, then click **Open source**. The active source name and source number identify the current recording. Switching discards only explicitly confirmed unsaved edits, reloads that recording's saved ranges and restoration settings, and restores the source's last playhead and selected saved range, without seeking to that range's Mark In. Each source also remembers its own checked/unchecked ranges for joining. A source not visited yet opens at the beginning, with no selected range and all ranges checked. Returning sources open paused at forward 1×. Saved ranges and source-local restoration/audio settings stay on disk. Undo history, unsaved drafts, temporary audio previews, review markers, and finishing controls are not restored when switching. Source file identity is checked when opening or switching.
+You can start with one recording and add more using **+ Add source** at any time, including files outside Workspace. **− Remove** removes the active recording from the project after confirmation; no media is deleted. Re-adding a previously removed recording can restore its previous edits or start fresh. See the [project guide](projects.md#manage-project-sources) for details.
 
-![Multi-recording editor with the source selector above the video preview](../Screenshots/34-Multi-recording-Editor-and-Source-Selector.png)
-
-**Range editing and existing exports apply to the active recording only**, including Export all and Join checked ranges. All selected source paths are protected from replacement in range or audio exports. Back or leaving the player ends this temporary session and discards its remembered UI positions and checkboxes. Saved ranges and restoration stay on disk. Existing single-file playback, editor and VOB remux continue as before. MKV, MP4 and standalone VOB can be selected together or separately; other container types remain single-recording only. Opening a session does not guarantee export compatibility. Session export decodes standalone VOB sequentially up to its selected end, so ranges late in a large VOB may take longer to process. Remux to MKV when a VOB has discontinuous timestamps or unreliable seeking; use DVD Import to reconstruct a complete DVD title spanning multiple files.
+**Range editing and existing exports apply to the active recording only**, including Export all and Join checked ranges. All project source paths are protected from replacement. **Ctrl+S** saves applied edits, source references, source-local views and the Assembly in a named .vhs project. Closing an unsaved changed project prompts you to save or discard. MKV, MP4 and standalone VOB can be selected together; other container types remain single-recording only. Opening a project does not guarantee export compatibility. Session export decodes standalone VOB sequentially up to its selected end; remux to MKV when seeking is unreliable, or use DVD Import for a title spanning multiple files.
 
 ### Session assembly
 
@@ -22,24 +20,18 @@ Choose another recording from the source selector above the preview, then click 
 2. Switch to another recording and repeat. The **Assembly (N)** button counts the entries across the entire session. The same range name may occur in different recordings; adding the same saved range twice from one source does not duplicate or replace it.
 3. Open **Assembly (N)** to inspect source times, cumulative assembly times, individual durations, restoration scope and total duration. The proportional timeline selects an entry when clicked; it is not a playback scrubber. Use Move up/down, Remove or Clear assembly to change only the assembled order.
 4. Assembly entries snapshot the saved range and effective restoration when added. If a source or saved edit becomes unavailable or changes, the dialog warns you; remove the affected entry and re-add it from the current saved range. Closing the dialog leaves the assembly and active source intact, paused.
-5. Leaving the session prompts before discarding a nonempty assembly. The assembly is not persisted across sessions.
-
-![Session assembly showing the ordered entries and proportional timeline](../Screenshots/35-Session-Assembly_Timeline.png)
+5. Press Ctrl+S to save the ordered assembly with the project. Reopen the .vhs to restore it. Removing a source also removes its dependent assembly entries; reducing the project to a single source clears the assembly after confirmation.
 
 ### Export a session assembly
 
 Open **Assembly (N)**, verify the order and saved settings, and choose **Export assembly…**. Enter an output name without an extension and select the destination folder. Choose lossless MKV or one of the CPU/NVIDIA MP4 formats; for MP4, select encoder preset, quality or target bitrate, AAC bitrate, progressive output cadence, output canvas and optional NVDEC verification. Encoder settings initialize from the active editor when valid; assembly cadence and canvas default to Auto and remain local to the dialog. The assembly remembers the last confirmed destination independently of regular exports, even across restarts. If that directory is unavailable, the normal export folder is used.
 
-![Assembly export configuration with format and output options](../Screenshots/36-Assembly_Export-Configuration.png)
-
 - **Lossless MKV:** FFV1 video and PCM signed 16-bit audio, source cadence, no restoration or finishing. Does not stream-copy the original MPEG-2 or other codec. The join aligns audio timestamps and can pad/trim audio at joins as in existing exports. Individual range trims determine the selected frames; output timestamps use the nominal source frame clock. The final media duration can differ slightly from the sum of the marks due to frame rounding.
 - **MP4:** Apply each assembly entry's saved effective restoration, including range overrides and audio channel mapping. Choose a common progressive cadence (Auto, 59.94, 29.97, 50, 25, 23.976, 24, 30 or 60 fps) and canvas (Auto, 640×480 4:3, 720×480 4:3, 1280×720 or 1920×1080 16:9). Auto for mixed source video chooses the highest natural motion cadence (e.g. 29.97i and 59.94p become 59.94p) and the first restored range’s canvas. Compatible Auto exports without finishing keep the earlier path. For mixed or explicit output, or any active finishing, each interlaced segment is deinterlaced and restored individually, then fitted with black padding rather than stretching. Progressive segments are not deinterlaced. Frames are repeated/dropped to match the chosen cadence; no motion interpolation. Cumulative cut boundaries are rounded to the output frame clock. Direct cuts are the default. Optional assembly finishing is available for MP4 only (see below).
 - **Compatibility:** MP4 allows differing known source dimensions, display aspect ratios, frame rates and scan types. Lossless still requires matching source width, height, display aspect ratio, frame rate, scan type, pixel format and consistent matching decoded field order across the actual selected ranges. A mixed lead-in outside the selection does not block lossless export; mixed or unknown flags within a selection do. For both formats, audio must be absent from every source, or present with the same known sample rate and mono/stereo channel count. Unknown source format and incompatible audio are rejected.
-- **Audio tracks:** As with the existing range export, the first audio track is used.
+- **Audio tracks:** Assemblies use the first source audio track and saved effective video-edit restoration; the new full-track audio-section, replacement WAV and secondary original track modes are not directly supported across recordings. Use the [Audio Tools output workflows](audio.md#preview-and-save) first if needed.
 
 **Assembly finishing (MP4 only):** Scroll down to Assembly finishing in the export dialog. Choose opening/closing fades independently (1, 2 or 3 seconds), and between-range Direct cuts, Fade to black (half the chosen duration on either side of the cut), or Crossfade (overlapping picture and audio). A fade to black preserves duration; crossfades shorten it by the overlaps. Video fades and transitions follow the common progressive frame clock, with audio transitions timed to that clock. Short ranges share and shorten their fades; an impossible transition reports an error. The dialog shows an estimated duration and the successful export reports the resolved duration. Source times, saved marks, assembly ordering and restoration are unchanged. Finishing choices are local to the dialog.
-
-![Assembly transition and finishing controls](../Screenshots/37-Assembly_Transitions-and-Finishing.png)
 
 Normalize targets −16 LUFS for the assembled audio as a whole, before outer fades. Audio offset shifts the whole assembled audio (positive delays, negative advances; ±5000 ms), trims/pads to retain the finished picture duration, and must be shorter than that duration. Audio-free assemblies support picture fades only; turn off normalization and leave offset at zero. Lossless MKV bypasses all finishing.
 
@@ -66,8 +58,6 @@ For a VOB that fails strict decode verification due to recognizable MPEG-2/AC-3 
 
 In Workspace, choose **Import DVD**, then **DVD folder** (DVD drive root, parent, VIDEO_TS or flat backup) or **ISO image**. The installed FFmpeg and FFprobe must support dvdvideo. Only unencrypted DVDs are supported. The scan lists logical titles and estimated durations, audio counts and chapter markers. The longest title is initially selected; select other titles as desired. Menu assets are not titles.
 
-![DVD Import dialog with logical titles available for selection](../Screenshots/30-DVD-Import-Title-Selection.png)
-
 Choose an output folder outside the DVD structure and select **Import selected**. Each output is named `DiscName-Title01.mkv` (using its actual title number). The importer preindexes chapter timestamps, copies the first video and detected audio tracks without re-encoding, retains chapter metadata and verifies decoded source/output frame counts. It uses angle 1 and the demuxer's default initial padding-cell handling; DVD menus and subtitles are not imported. Existing outputs are never overwritten. A failed or cancelled title leaves no partial MKV; previous completed titles remain saved. An individual title failure does not stop the remaining selected titles. Use **Open output folder** to locate them.
 
 The chapter count and duration shown during the fast scan can differ from the indexed output. Import reads the indexed DVD chapter table independently, verifies every start and end against the MKV (within 0.25 seconds), and checks the decoded source duration against output duration (within 0.5 seconds). The extra index pass may take longer on an optical drive.
@@ -82,11 +72,7 @@ Recovered outputs are labeled `DiscName-Title01-source-errors.mkv` and the resul
 
 Open a recording with chapter metadata. The chapter toolbar appears above the transport controls; it is hidden on recordings without playable chapters. Use **Show markers** to toggle the small timeline ticks (the choice is remembered), and **‹ Chapter** or **Chapter ›** to seek to the previous or next chapter boundary. Recording info displays the chapter count. Previous/next chapter keeps the current play/pause state; navigating from the end of the recording stays paused.
 
-**No chapter markers?** Opening a standalone VOB, or remuxing that VOB to MKV, does not reconstruct the DVD chapter table. Use **Import DVD** on the complete unencrypted DVD folder or ISO (including its navigation information), then open the imported MKV. A recording without chapter metadata cannot display chapter markers.
-
 Select **Chapters (…)** for the chapter list. Each row shows the chapter number/title, start time and duration. Use Ctrl/Shift-click or Select all/none; **Go to chapter** seeks to one selected chapter. The list temporarily pauses playback; jumping or closing the list resumes playback only if it was previously playing. Creating ranges still pauses for editing. Choose **Create separate ranges** to append one saved range per selected chapter, or **Create one range** to span consecutive selected chapters (including any gaps between their timestamps). The editor opens if necessary. Existing saved ranges remain unchanged, generated names are unique, and Undo removes the entire new batch. Chapter timing for the editor is clamped to playable duration without modifying original metadata. Manual range editing is unchanged, and range exports do not automatically copy source chapter metadata.
-
-![Chapter list and navigation controls in a DVD-imported recording](../Screenshots/31-Chapter-Navigation-and-Chapter-List.png)
 
 ## 7. Mark the sections to keep
 
@@ -112,10 +98,6 @@ If sound comes through only one side, listen to each channel first. If the right
 ### Correct a color cast
 
 In **Video Editing → Restoration**, use **Temperature** to shift the balance from cooler blue (negative) to warmer yellow (positive), and **Tint** to shift from magenta (negative) toward green (positive). Both use a VCS-specific scale from −100 to +100, with 0 unchanged. Try positive Tint on magenta-faded film, beginning with a modest value and comparing using **Show original**. Values do not directly correspond to other editors. The adjustment works by changing relative RGB gains, not recovering color information that the film has lost.
-
-![Restored picture on the left and original magenta cast on the right, with the restoration settings visible](../Screenshots/32-Temperature-and-Tint-Restoration-Split.png)
-
-*Restored (left) · Original (right). This static illustration combines two captures of the same preview; the editor itself uses Show original to compare. The example includes Temperature, Tint, Saturation, Sharpen and Denoise adjustments.*
 
 Type directly into any numeric Restoration field. Press Enter or click elsewhere to commit and update the preview. Tab/Shift+Tab commits and selects the next/previous visible numeric value; collapsed sections are skipped. Ctrl+Tab/Ctrl+Shift+Tab uses ordinary focus traversal to reach intervening controls. Escape restores the current value without closing the panel. Valid numbers are bounded and rounded to the slider increment; invalid text reverts. Use **Reset all** or the individual reset buttons to restore neutral values. Save a named preset or choose **This range → Custom settings** for a reel that needs different treatment. Changes apply to restored MP4 outputs, including joined ranges; lossless MKV trims remain unchanged.
 
@@ -162,11 +144,12 @@ Turn on **Yellow · 1–2 samples** to see very brief full-scale peaks. **Red ·
 
 ## Audio Tools
 
+For current 1.6.0 audio restoration controls, see the comprehensive [Audio Tools manual](audio.md). The earlier images below illustrate basic workflows; current labels and project-saving instructions are in that manual.
+
 ### Original audio waveform
 
 Under Audio Tools, choose **Generate waveform** to scan the first original mono or stereo audio track. The panel above the transport shows signed peak envelopes on the video timeline, independent of audio restoration and replacement previews. Stereo shows left above right. Click the waveform to pause and seek, or use −/+ to zoom around the playhead (including the main keyboard − and +/= or numeric keypad −/+), ‹/› to page, and Fit to show the complete recording. The readout gives the visible time interval. Use **Fit range** to display the exact current In/Out interval. **Follow playhead** is enabled by default and recenters only when playback or a seek leaves the visible interval; while paused you can page freely. Turn it off for a fixed view. The envelope is an overview, not sample-level editing or clipping detection. Generation is cancellable; the active recording retains the waveform until closed or switched. No audio files or settings are changed.
 
-![Interactive original stereo waveform beneath the video preview](../Screenshots/38-Interactive-Stereo-Waveform.png)
 
 Open a capture or exported video, choose **Edit → Audio Tools**, and use the same player and timeline. Switching tabs keeps your edit points. Scans analyze the loaded file before editor adjustments. [Restore a soundtrack](audio.md) covers presets, saved sections and recording gaps. To replace sound on a trimmed movie, export the trim first and reopen that file.
 

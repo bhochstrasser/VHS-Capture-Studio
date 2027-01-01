@@ -55,7 +55,7 @@ internal sealed partial class RangeExport
         var args=new List<string>{"-nostdin","-hide_banner","-v","error","-xerror","-nostats","-progress","pipe:1"};
         // Explicit video decoder prevents silent software fallback. Audio stays on the CPU.
         if(gpu)args.AddRange(["-hwaccel","cuda","-hwaccel_output_format","cuda","-c:v",(options?.Stem??"av1")+"_cuvid"]);
-        args.AddRange(["-i",file,"-map","0:v:0","-map","0:a:0?"]);
+        args.AddRange(["-i",file,"-map","0:v:0","-map","0:a?"]);
         // Match capture verification. Only the discarded video gets a frame counter.
         // Original packet timing is checked separately and the MKV is never rewritten.
         if(lossless) args.AddRange(["-vf","settb=1/30,setpts=N","-enc_time_base:v","1:30"]);

@@ -103,11 +103,11 @@ public partial class MainWindow
 
     private async void StartPlayer(Clip clip)
     {
-        if (closing || movieClip != null || RecordingBusy || preview != null || !WorkspacePanel.IsVisible) return;
+        if (closing || projectResolving || projectLoading || movieClip != null || RecordingBusy || preview != null || !WorkspacePanel.IsVisible) return;
         var session = movie = new MpvSession(App.Log);
         sourceFrame=default;sourceAudioRate=0;
         movieClip = clip;
-        openingSessionEditor=recordingSession!=null;
+        openingSessionEditor=recordingSession!=null || portableProject!=null || newProjectPending;
         bool startPaused=openingSessionEditor;
         double startAt=ActiveSessionView?.Position??0;
         waitingForSessionFrame=startAt>0;
@@ -206,6 +206,7 @@ public partial class MainWindow
 
     private void PlayerError(string text)
     {
+        newProjectPending=false;
         if (movieFull) ToggleScreen();
         ReleaseMovie();
         if (VideoText.Text == "Reading metadata…")
@@ -246,7 +247,7 @@ public partial class MainWindow
 
     private void ClosePlayer(bool keepSession=false)
     {
-        if(!keepSession)ClearRecordingSession();
+        if(!keepSession){ClearPortableProject();ClearRecordingSession();}
         openingSessionEditor=false;
         if (movieClip == null) return;
         if (movieFull) ToggleScreen();
@@ -397,7 +398,7 @@ public partial class MainWindow
         bool metering=movieReady && !paused && !atEnd && !dragging && AudioText.Text!="No audio stream";
         if(peakTimer.IsEnabled && !metering)ReceivePeaks(default);
         peakTimer.IsEnabled=metering;
-        EditButton.IsEnabled=editing || movieReady && length>0;
+        EditButton.IsEnabled=!projectLoading && (editing || movieReady && length>0);
         if(editing && atEnd && rangePreview) CancelPreviewRange();
         PlayPause.Content = atEnd ? "Replay" : paused || !movieReady ? "Play" : "Pause";
         RenderShuttle();
@@ -490,7 +491,18 @@ public partial class MainWindow
                 :"Toggle forward / reverse playback";
             DirectionButton.SetResourceReference(ForegroundProperty,reversePlayback?"Accent":"Ink");
             PlaybackSpeed.Value=speedIndex;
-            SpeedLabel.Text=Transport.SpeedAt(speedIndex)+"×";
+            int multiplier=Transport.SpeedAt(speedIndex);
+            SpeedLabel.Text=multiplier+"×";
+            BackTen.Content=$"−{10*multiplier} s"; ForwardTen.Content=$"+{10*multiplier} s";
+            BackOne.Content=$"−{multiplier} s"; ForwardOne.Content=$"+{multiplier} s";
+            BackFrame.Content=multiplier==1?"|◀":$"◀ {multiplier}f";
+            ForwardFrame.Content=multiplier==1?"▶|":$"{multiplier}f ▶";
+            BackTen.ToolTip=$"Back {10*multiplier} seconds (Shift + Left)";
+            ForwardTen.ToolTip=$"Forward {10*multiplier} seconds (Shift + Right)";
+            BackOne.ToolTip=$"Back {multiplier} second(s) (Left)";
+            ForwardOne.ToolTip=$"Forward {multiplier} second(s) (Right)";
+            BackFrame.ToolTip=$"Step backward {multiplier} frame(s) (comma)";
+            ForwardFrame.ToolTip=$"Step forward {multiplier} frame(s) (period)";
         }
         finally { updatingShuttle=false; }
     }
@@ -553,6 +565,7 @@ public partial class MainWindow
     private void SkipClick(object sender, RoutedEventArgs e) => Jump(int.Parse((string)((Button)sender).Tag,CultureInfo.InvariantCulture));
     private void Jump(int seconds)
     {
+        seconds=Transport.JumpSeconds(seconds,speedIndex);
         ResetMarkPosition();
         CancelPreviewRange();
         if(reversePlayback)movie?.Send(Transport.Seek(Math.Clamp(CurrentEditTime+seconds,0,length),true));
@@ -603,7 +616,7 @@ public partial class MainWindow
     private void ToggleScreen()
     {
         movieFull = !movieFull;
-        TopBar.Visibility = BottomBar.Visibility = PlayerHeader.Visibility = movieFull ? Visibility.Collapsed : Visibility.Visible;
+        ProjectMenu.Visibility = TopBar.Visibility = BottomBar.Visibility = PlayerHeader.Visibility = movieFull ? Visibility.Collapsed : Visibility.Visible;
         PlayerPage.Margin = movieFull ? new Thickness(0) : new Thickness(24,0,24,0);
         ScreenButton.Content = movieFull ? "\uE73F" : "\uE740";
         UpdateInfoPanel();
@@ -629,6 +642,7 @@ public partial class MainWindow
 
     private void PlayerKey(object sender, KeyEventArgs e)
     {
+        if(projectLoading)return;
         // Numeric fields own Enter/Escape and normal text editing keys.
         if(PlaybackSpeed.IsKeyboardFocusWithin && (e.Key is Key.Left or Key.Right or Key.Up or Key.Down or Key.Home or Key.End or Key.PageUp or Key.PageDown))return;
         if(SessionSources.IsKeyboardFocusWithin || SessionSources.IsDropDownOpen)return;
@@ -638,12 +652,6 @@ public partial class MainWindow
             if(EdgeChoice.IsDropDownOpen || RestoreMode.IsDropDownOpen || PresetList.IsDropDownOpen)return;
             if(e.Key==Key.Escape){e.Handled=true;CancelRestore(sender,e);return;}
             if(e.OriginalSource is Slider or ComboBox && e.Key is Key.Left or Key.Right or Key.Home or Key.End)return;
-        }
-        if(VideoEditView.IsVisible && e.OriginalSource is not TextBox && Keyboard.Modifiers==ModifierKeys.Control && e.Key is Key.Z or Key.Y)
-        {
-            e.Handled=true;
-            if(!e.IsRepeat) RestoreEdit(e.Key==Key.Y);
-            return;
         }
         if (movieClip == null || (Keyboard.Modifiers & (ModifierKeys.Alt | ModifierKeys.Control | ModifierKeys.Windows)) != 0) return;
         if(exporting!=null)return;

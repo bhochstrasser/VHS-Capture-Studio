@@ -59,6 +59,7 @@ public partial class MainWindow
         HistoryButtons();DrawRange();
         DrawSections();
         if(sound){LoadLevels();RefreshHits();OpenEqTools();}
+        if(!sound)RefreshOutput();
         VideoEditView.Visibility=sound?Visibility.Collapsed:Visibility.Visible;
         AudioToolView.Visibility=sound?Visibility.Visible:Visibility.Collapsed;
         VideoTab.Style=(Style)FindResource(sound?(object)typeof(Button):"Primary");
@@ -67,6 +68,7 @@ public partial class MainWindow
 
     private void ResetAudioTools()
     {
+        Mp4Primary.SelectedIndex=0;
         ResetWaveform();
         ResetSpectrum();
         ResetEq();
@@ -137,16 +139,16 @@ public partial class MainWindow
             else
             {
                 sourceSound=info;
-                LoadSections();
                 if(audioToolsActive)SyncCleanupScope(true);
+                LoadSections();
                 SourceTrack.Text=(info.Codec==""?"No original audio":info.Description+
                     $" · offset {info.Offset:+0;-0;0} ms")+$"\nVideo · {Transport.Clock(VideoDuration)}";
-                WaveOffset.Text=DefaultOffset.ToString();
+                if(!ProjectActive || projectLoading)WaveOffset.Text=DefaultOffset.ToString();
             }
             ToolMessage.Text="";
         }
         catch(Exception ex){if(trackRead==read)ToolMessage.Text=ex.Message;}
-        finally{if(trackRead==read){trackRead=null;SoundState();}}
+        finally{if(trackRead==read){trackRead=null;SoundState();QueueProjectChangeCheck();}}
     }
 
     private double VideoDuration=>sourceSound is {VideoLength:>0} source?source.VideoLength:length;
@@ -166,6 +168,7 @@ public partial class MainWindow
             (!OnReplacement && CleanupSettings.Active?"Filtered audio without added silence.":"Original audio without restoration or added silence.");
         ExtractWave.IsEnabled=ready && sourceSound!.Rate>0 && (!range || pointOut>pointIn);
         CleanupState(ready);
+        RefreshSectionComparison();
         BrowseWave.IsEnabled=ready;
         ReplaceScope.IsEnabled=!wavePending;
         bool local=ReplaceRange;
@@ -178,8 +181,11 @@ public partial class MainWindow
         bool canUse=ready && waveFile!=null && replacementSound!=null && valid &&
             (!local || bounds && sourceSound!.Rate>0 && ms/1000d<target && replacementSound.Duration+ms/1000d>0);
         TestWave.IsEnabled=RemuxWave.IsEnabled=canUse;
+        KeepOriginalSection.IsEnabled=KeepOriginalWave.IsEnabled=ready && sourceSound!.Rate>0;
+        LiveReplacementWave.Visibility=!local && FilterReplacement && !wavePlaying?Visibility.Visible:Visibility.Collapsed;
+        LiveReplacementWave.IsEnabled=canUse;
         AuditionWave.IsEnabled=wavePlaying || canUse;
-        AuditionWave.Content=wavePlaying?"Return to original audio":local?"Preview range in mpv (30 s)":FilterReplacement?"Preview filtered WAV in mpv (30 s)":"Preview replacement audio";
+        AuditionWave.Content=wavePlaying?"Return to original audio":local?"Preview range in mpv (30 s)":FilterReplacement?"WAV + draft filters · 30 s":"Listen to WAV · live, unfiltered";
         TestWave.ToolTip=AuditionWave.ToolTip=local?"Start at the playhead inside the range, or two seconds before In if outside.":"Check sync from the playhead.";
         WaveDifference.Text=!valid?"Enter a whole offset within ±60,000 ms.":"";
         if(valid && replacementSound is TrackInfo wav)
@@ -189,6 +195,7 @@ public partial class MainWindow
                 (Math.Abs(delta)<.001?"":delta>0?" · trim excess audio":" · fill end with silence");
             if(local && valid && !canUse && ready)WaveDifference.Text="Check the range, original audio and WAV offset.";
         }
+        UpdateSessionSourceButton();
     }
 
     private async void ChooseWave(object sender,RoutedEventArgs e)
@@ -227,8 +234,8 @@ public partial class MainWindow
 
     private void Audition(object sender,RoutedEventArgs e)
     {
-        if(wavePlaying){StopWave();return;}
-        if(ReplaceRange || FilterReplacement){WriteAudio(AuditionWave,e);return;}
+        if(wavePlaying){StopWave();StartLiveAudioPlayback();return;}
+        if(ReplaceRange || (FilterReplacement && sender!=LiveReplacementWave)){WriteAudio(AuditionWave,e);return;}
         if(waveFile==null || movie==null || !movieReady || wavePending)return;
         try
         {
@@ -281,12 +288,21 @@ public partial class MainWindow
         wavePlaying=true;
         PreviewLook();
         if(!wanted || !int.TryParse(WaveOffset.Text,out int ms) || Math.Abs((long)ms)>60000){StopWave();return;}
-        NormalShuttle();
+        if(!atEnd)NormalShuttle();
         movie?.Send("set_property","audio-delay",ms/1000d);
-        if(atEnd)movie?.Send(Transport.Seek(0,true));
-        PauseMovie(false);
-        ToolMessage.Text="Playing the replacement WAV. Use the timeline to check sync.";
+        ToolMessage.Text="Replacement WAV selected. Use the timeline to check sync.";
         SoundState();
+        StartLiveAudioPlayback();
+    }
+
+    private void StartLiveAudioPlayback()
+    {
+        if(!movieReady || dragging || movie==null)return;
+        // At EOF do not silently rewind; move the playhead to audition.
+        if(atEnd){ToolMessage.Text="Move the playhead before the end to listen.";return;}
+        CancelPreviewRange();reviewUntil=null;
+        if(paused)PauseMovie(false);
+        RenderMovie();
     }
 
     private void OpenSoundFolder(object sender,RoutedEventArgs e)
@@ -396,7 +412,9 @@ public partial class MainWindow
                 if(MessageBox.Show(this,"Replace "+dest+" after verification?","Replace output",MessageBoxButton.YesNo,
                     MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             }
-            var writer=new RangeExport(SoundTool("ffmpeg"),SoundTool("ffprobe"),App.Log);
+            var writer=new RangeExport(SoundTool("ffmpeg"),SoundTool("ffprobe"),App.Log){
+                KeepOriginalAudio=action==AudioAction.Remux && sourceSound!.Rate>0 &&
+                    (sections?KeepOriginalSection.IsChecked==true:KeepOriginalWave.IsChecked==true)};
             var music=wav && !useFile?null:waveFile;
             exporting=job;
             TopBar.IsEnabled=PlayerHeader.IsEnabled=TransportPanel.IsEnabled=EditorTabs.IsEnabled=AudioActions.IsEnabled=false;
@@ -449,6 +467,7 @@ public partial class MainWindow
                 ExportFooter.Visibility=Visibility.Collapsed;
                 ExportBar.IsIndeterminate=false;
                 TopBar.IsEnabled=PlayerHeader.IsEnabled=TransportPanel.IsEnabled=EditorTabs.IsEnabled=AudioActions.IsEnabled=true;
+                UpdateSessionSourceButton();
                 if(preview)
                 {
                     if(sourcePreview)DraftPreviewStatus.Text=ToolMessage.Text;

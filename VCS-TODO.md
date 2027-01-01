@@ -23,7 +23,7 @@ See the [v1.2.0 release notes](CHANGELOG.md#v120) for audio restoration and stat
 - [x] dev08: Assembly export window size persistence, cancellation cleanup retries, nullable warning fix, opt-in standalone VOB archival recovery. Windows build warning cleared; real HannahBirth first VOB recovered (60,842 frames, matching compressed checksums). Windows cancels confirmed during encoding and decode verification with no temporary files left; window size validation pending.
 - [x] dev08b: Time-boxed split VOB header probe recovery, same verification requirements. Windows split probe and compressed V2 hashes matched; source decode rejected duplicate AC3 DTS.
 - [x] dev08c: Compare exact equal AC3 null-mux DTS diagnostics in split source/output; reject mismatches and all other mux errors. Windows HannahBirth split VOB recovery confirmed (46,988 frames; compressed checksums matched); recovered MKV range + healthy MKV AV1 assembly verified with NVDEC.
-- [ ] Future session improvements: persistence, assembly undo/redo, expanded compatibility diagnostics.
+- [ ] Future session improvements: assembly undo/redo, expanded compatibility diagnostics (persistence implemented in 1.6.0-dev04).
 
 ## 1.3.0 — Restoration and DVD import (internal milestone)
 
@@ -59,20 +59,49 @@ See the [v1.2.0 release notes](CHANGELOG.md#v120) for audio restoration and stat
 - [x] dev09: Independent channel-mapping inheritance, effective-setting summaries and mixed silent/restored joins (synthetic FFmpeg validation passed; Windows inheritance and matching L/R playback confirmed; final joined export regression pending).
 - [x] Persist broadband cleanup as recording/range restoration for direct restored MP4 exports (dev08).
 - [ ] Explore de-clipping with careful preview and verification.
-- [x] Add current v1.5.0 feature screenshots and update the README and illustrated guides.
-- [ ] Complete final Windows regression checks, installer smoke test and GitHub publication.
+- [ ] Complete final Windows regression checks, installer smoke test and GitHub publication; add current feature screenshots.
 
-## 1.6.0 — Archival packaging
+## 1.6.0 — Portable projects and session management
 
-- [ ] Plan M-DISC, Blu-ray and 100 GB BDXL sets by usable capacity. Detect oversized files, stage masters and related files, write an inventory and checksums, and verify discs. Direct burning remains undecided.
+- [x] dev01: Versioned project JSON, media identifiers, legacy import, safe save and backup.
+- [x] dev02: Single-recording project menu, saved restoration, WAV reference/offset, export recipe and range/view state. Existing legacy sidecars remain isolated.
+- [x] dev02a: Themed menus, applied-change indicator and conditional close prompt, recent projects (10 full paths), independent local playhead bookmarks, Audio Sections first. Windows UI checks confirmed.
+- [x] dev03: Automatic single-recording untitled projects, isolated working sidecars, interactive missing recording/WAV relink and compatible cache reuse, waveform zoom multiplier. Windows validation pending.
+- [x] dev03a: Opt-in .vcs Open with registration, safe uninstall entries and startup project argument. Windows installer and shell tests pending.
+- [x] dev03b: Switch new project and installer extension to .vhs; preserve legacy .vcs projects and recent entries. Windows verification confirmed; dev03b signed off.
+- [x] dev04: Multi-recording .vhs projects, independent source recipes and saved views, ordered assembly snapshots, all-media relinking, hidden persistent Windows save lock files, and auto-play for live WAV/original audition. Release build and model tests passed; user confirmed multi-source persistence and relinking in Windows.
+- [x] dev04a: Direct source-dropdown switching, separate audio-section draft A/B with matched or unprocessed baseline, clearer cleanup workflow. User confirmed the audio-section A/B workflow; dev04a signed off.
+- [x] dev04b: Confirmed project overwrite and protected backup; change-aware audio-section and global Apply/Update; descriptive context-sensitive Edit menu and shortcuts with source-local history. Windows acceptance checks pending.
+- [x] dev05: Local ten-second recovery checkpoints, startup and File menu recovery, exclusive live-session leases, explicit damaged-project backup recovery as an unsaved copy, and discard/save cleanup. Windows acceptance pending; named projects and backups stay protected.
+- [x] dev05a: Add/remove sources without recreating projects; restore removed sources during the open session; allow confirmed recovery replacement of unchanged original project. Feature frozen; user signed off for 1.6.0.
+- [x] dev05b: Re-add removed source directly with restore/fresh/cancel choice; retain optional Edit shortcut. User approved release readiness; final build/installer smoke test pending.
+- [ ] Future: extend cross-recording assembly audio rendering to saved section restoration, replacement WAVs and optional original secondary tracks; dev04 persists these source-local recipes but does not change assembly rendering.
+- [x] Release documentation text: updated README, project guide, comprehensive Audio Tools guide, capture/edit/export cross-links.
+- [x] Include all 30 Audio Tools and eight Projects screenshots in the illustrated manuals, including live EQ A/B preview.
+- [ ] Publish the illustrated GitHub documentation.
+- [ ] Build final 1.6.0 on Windows, run targeted checks and installer smoke test; publish GitHub release and SHA-256.
 
-## 1.7.0 — Transcription
+## 1.7.0 — Archive preparation
+
+- [ ] Plan M-DISC, Blu-ray and 100 GB BDXL sets by usable capacity. Detect oversized files, stage projects, masters and related files, write inventory and checksums, and verify prepared sets.
+
+## 1.8.0 — Disc writing
+
+- [ ] Physical burning and readback verification.
+
+## Future — Transcription
 
 - [ ] Whisper transcription and subtitle editing.
 
 ## Future — Field order analysis
 
 - [ ] Recommend field order from motion, report uncertainty, show expected export rate and separate advanced field order overrides from deinterlacing rate.
+
+## Future — Usability and installer improvements
+
+- [ ] Optional installation of external media tools, mirroring Trail Cam Suite; retain existing custom tool paths and an easy missing-dependency setup path.
+- [ ] Saved audio sections: scroll one row per mouse-wheel notch, matching saved video ranges.
+- [ ] Review Undo/Redo across Video Editing and Audio Tools; make applied actions easy to find regardless of which tab committed them, audit coverage and test labels and history across source switches.
 
 ## Later ideas
 

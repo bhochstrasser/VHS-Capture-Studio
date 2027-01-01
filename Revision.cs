@@ -9,7 +9,7 @@ namespace Studio;
 public partial class MainWindow
 {
     private ClipOrder order=new("Modified",true);
-    private readonly EditorHistory history=new();
+    private EditorHistory history=new();
     private void ChangeSort(object sender,RoutedEventArgs e)
     {
         string column=(string)((Button)sender).Tag;
@@ -51,14 +51,53 @@ public partial class MainWindow
     {
         FitControls();
         HistoryPanel.Visibility=!audioToolsActive && editing && !restoring && !movieFull && !showInfo?Visibility.Visible:Visibility.Collapsed;
-        UndoButton.IsEnabled=history.CanUndo;
-        RedoButton.IsEnabled=history.CanRedo;
+        RefreshHistoryAvailability();
+    }
+    private void RefreshHistoryAvailability()
+    {
+        if(UndoButton==null || RedoButton==null)return;
+        UndoButton.IsEnabled=CanRangeHistory && history.CanUndo;
+        RedoButton.IsEnabled=CanRangeHistory && history.CanRedo;
+        UndoButton.ToolTip=HistoryLabel(false,history.UndoLabel)+" (Ctrl+Z)";
+        RedoButton.ToolTip=HistoryLabel(true,history.RedoLabel)+" (Ctrl+Y)";
+        RefreshAudioCommandState();
+        RefreshEditMenu();
+    }
+
+    private bool CanRangeHistory=>movieReady && editing && !restoring && !movieFull && !showInfo && !ProjectBusy && !editReadFailed;
+    private bool CanAudioHistory=>CanRangeHistory && !sectionLocked;
+    private static string HistoryLabel(bool redo,string? label)=>(redo?"Redo":"Undo")+(label==null?"":" "+label);
+    private void RefreshEditMenu()
+    {
+        if(UndoMenuItem==null)return;
+        string? undo=audioToolsActive?audioHistory.UndoLabel:history.UndoLabel;
+        string? redo=audioToolsActive?audioHistory.RedoLabel:history.RedoLabel;
+        bool enabled=audioToolsActive?CanAudioHistory:CanRangeHistory;
+        UndoMenuItem.Header="_"+HistoryLabel(false,undo);
+        RedoMenuItem.Header="_"+HistoryLabel(true,redo);
+        UndoMenuItem.IsEnabled=enabled&&undo!=null;
+        RedoMenuItem.IsEnabled=enabled&&redo!=null;
+    }
+    private void EditMenuOpened(object sender,RoutedEventArgs e)
+    {
+        if(ReferenceEquals(sender,e.OriginalSource)){RefreshEditMenu();RefreshSourceRestoreMenu();}
+    }
+    private void EditHistoryClick(object sender,RoutedEventArgs e)=>RestoreActiveHistory(sender==RedoMenuItem);
+    private void RestoreActiveHistory(bool redo)
+    {
+        if(audioToolsActive)
+        {
+            if(CanAudioHistory && (redo?audioHistory.CanRedo:audioHistory.CanUndo))RunSectionCommand(redo?"Redo":"Undo");
+        }
+        else RestoreEdit(redo);
+        QueueProjectChangeCheck();
+        RefreshEditMenu();
     }
 
     private void HistoryClick(object sender,RoutedEventArgs e)=>RestoreEdit(sender==RedoButton);
     private void RestoreEdit(bool redo)
     {
-        if(restoring || !editing || exporting!=null || dragging || editReadFailed || movieFull || showInfo ||
+        if(!CanRangeHistory || audioToolsActive ||
             !(redo?history.CanRedo:history.CanUndo))return;
         try
         {

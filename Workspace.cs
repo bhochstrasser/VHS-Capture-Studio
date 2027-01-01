@@ -47,6 +47,8 @@ public static class Workspace
     private static readonly HashSet<string> Extensions = new(StringComparer.OrdinalIgnoreCase)
         { ".mkv", ".avi", ".mp4", ".mov", ".mpg", ".mpeg", ".wmv", ".m4v", ".ts", ".vob", ".dv", ".m2ts" };
 
+    internal static bool SupportsVideo(string extension)=>Extensions.Contains(extension);
+
     [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode, SetLastError=true)]
     private static extern bool GetDiskFreeSpaceEx(string directory, out long available, IntPtr total, IntPtr free);
 

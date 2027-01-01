@@ -88,7 +88,7 @@ public partial class MainWindow
             int next=selectedRange+1;
             if(skip)excluded.Add(list[next].Name);
             else excluded.Remove(list[next].Name);
-            CommitRanges(list,next);
+            CommitRanges(list,next,"Split range");
         }
         catch(InvalidDataException ex){EditStatus.Text=ex.Message;}
     }
@@ -96,7 +96,7 @@ public partial class MainWindow
     private void Reorder(int from,int to)
     {
         if(draftChanged || exporting!=null || from<0 || to<0 || to>=cuts.Count || from==to)return;
-        CommitRanges(Sequence.Move(cuts,from,to),to);
+        CommitRanges(Sequence.Move(cuts,from,to),to,"Reorder ranges");
     }
     private void ArmRange(object sender,MouseButtonEventArgs e)
     {

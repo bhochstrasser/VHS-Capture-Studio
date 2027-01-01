@@ -99,9 +99,9 @@ public partial class MainWindow
         RenderMovie();
     }
 
-    private void OpenChapterList(object sender,RoutedEventArgs e)
+    private async void OpenChapterList(object sender,RoutedEventArgs e)
     {
-        if(!movieReady || exporting!=null || dragging || playableChapters.Length==0)return;
+        if(projectLoading || projectResolving || !movieReady || exporting!=null || dragging || playableChapters.Length==0)return;
         var session=movie;
         bool resume=!paused && !atEnd;
         PauseMovie(true);
@@ -165,12 +165,13 @@ public partial class MainWindow
             return;
         }
         if(!editing)ToggleEditor(this,new RoutedEventArgs());
-        if(!editing || editReadFailed || movieFull || restoring || audioToolsActive || !CanLeaveEditor())return;
+        if(untitledInitialization!=null)await untitledInitialization;
+        if(movie!=session || !editing || editReadFailed || movieFull || restoring || audioToolsActive || !CanLeaveEditor())return;
         try
         {
             var newCuts=Chapters.AddRanges(cuts,chapterList,chosen,Path.GetFileNameWithoutExtension(movieClip.Name),length,combine);
             int first=cuts.Count;
-            if(CommitRanges(newCuts,first))
+            if(CommitRanges(newCuts,first,"Import chapter ranges"))
             {
                 showInfo=false;UpdateInfoPanel();
                 EditStatus.Text=$"Added {newCuts.Count-first:N0} chapter range(s). Undo removes the batch.";

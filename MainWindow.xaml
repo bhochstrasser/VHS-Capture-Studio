@@ -227,6 +227,97 @@
   </Style>
  </Window.Resources>
 
+ <DockPanel>
+  <Menu x:Name="ProjectMenu" DockPanel.Dock="Top" Background="{DynamicResource Surface}" Foreground="{DynamicResource Ink}" FontSize="13" Margin="0">
+   <Menu.Resources>
+    <!-- Use the same palette in the menu bar and its detached popup windows.
+         Native MenuItem still supplies keyboard navigation and command behavior. -->
+    <Style TargetType="Separator">
+     <Setter Property="Template"><Setter.Value>
+      <ControlTemplate TargetType="Separator">
+       <Border Height="1" Background="{DynamicResource ButtonBrush}" Margin="8,4"/>
+      </ControlTemplate>
+     </Setter.Value></Setter>
+    </Style>
+    <Style TargetType="MenuItem">
+     <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+     <Setter Property="Background" Value="Transparent"/>
+     <Setter Property="Padding" Value="10,5"/>
+     <Setter Property="Template"><Setter.Value>
+      <ControlTemplate TargetType="MenuItem">
+       <Grid>
+        <Border x:Name="MenuFrame" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="2">
+         <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <ContentPresenter x:Name="HeaderPresenter" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
+          <TextBlock x:Name="Shortcut" Grid.Column="1" Text="{TemplateBinding InputGestureText}" Foreground="{DynamicResource Muted}" Margin="20,0,0,0" VerticalAlignment="Center"/>
+          <Path x:Name="SubArrow" Grid.Column="2" Data="M 0,0 L 4,4 L 0,8" Stroke="{DynamicResource Ink}" StrokeThickness="1.3" Margin="14,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+         </Grid>
+        </Border>
+        <Popup x:Name="PART_Popup" Placement="Right" PlacementTarget="{Binding ElementName=MenuFrame}" IsOpen="{TemplateBinding IsSubmenuOpen}"
+         Focusable="False" AllowsTransparency="True" PopupAnimation="Fade">
+         <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource ButtonBrush}" BorderThickness="1" Padding="3" CornerRadius="3">
+          <ScrollViewer MaxHeight="600" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" CanContentScroll="False">
+           <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Cycle"/>
+          </ScrollViewer>
+         </Border>
+        </Popup>
+       </Grid>
+       <ControlTemplate.Triggers>
+        <Trigger Property="Role" Value="TopLevelHeader">
+         <Setter TargetName="PART_Popup" Property="Placement" Value="Bottom"/>
+         <Setter TargetName="Shortcut" Property="Visibility" Value="Collapsed"/>
+         <Setter Property="Padding" Value="9,4"/>
+        </Trigger>
+        <Trigger Property="Role" Value="TopLevelItem">
+         <Setter TargetName="Shortcut" Property="Visibility" Value="Collapsed"/>
+         <Setter Property="Padding" Value="9,4"/>
+        </Trigger>
+        <Trigger Property="Role" Value="SubmenuHeader">
+         <Setter TargetName="SubArrow" Property="Visibility" Value="Visible"/>
+        </Trigger>
+        <Trigger Property="InputGestureText" Value="">
+         <Setter TargetName="Shortcut" Property="Visibility" Value="Collapsed"/>
+        </Trigger>
+        <Trigger Property="IsHighlighted" Value="True">
+         <Setter TargetName="MenuFrame" Property="Background" Value="{DynamicResource Selected}"/>
+        </Trigger>
+        <Trigger Property="IsSubmenuOpen" Value="True">
+         <Setter TargetName="MenuFrame" Property="Background" Value="{DynamicResource Selected}"/>
+        </Trigger>
+        <Trigger Property="IsEnabled" Value="False">
+         <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+         <Setter TargetName="MenuFrame" Property="Opacity" Value=".55"/>
+        </Trigger>
+       </ControlTemplate.Triggers>
+      </ControlTemplate>
+     </Setter.Value></Setter>
+    </Style>
+   </Menu.Resources>
+   <MenuItem Header="_File" SubmenuOpened="ProjectMenuOpened">
+    <MenuItem x:Name="NewProjectItem" Header="_New project from recording…" Click="NewProjectClick" InputGestureText="Ctrl+N"/>
+    <MenuItem x:Name="OpenProjectItem" Header="_Open project…" Click="OpenProjectClick" InputGestureText="Ctrl+O"/>
+    <Separator/>
+    <MenuItem x:Name="SaveProjectItem" Header="_Save project" Click="SaveProjectClick" InputGestureText="Ctrl+S"/>
+    <MenuItem x:Name="SaveAsProjectItem" Header="Save project _as…" Click="SaveAsProjectClick" InputGestureText="Ctrl+Shift+S"/>
+    <MenuItem x:Name="CloseProjectItem" Header="_Close project" Click="CloseProjectClick"/>
+    <MenuItem x:Name="RecentProjectsItem" Header="_Recent projects"/>
+    <MenuItem x:Name="RecoverProjectsItem" Header="Reco_ver projects"/>
+    <Separator/>
+    <MenuItem Header="E_xit" Click="ExitProjectClick"/>
+   </MenuItem>
+   <MenuItem Header="_Edit" SubmenuOpened="EditMenuOpened">
+    <MenuItem x:Name="UndoMenuItem" Header="_Undo" InputGestureText="Ctrl+Z" Click="EditHistoryClick" IsEnabled="False"/>
+    <MenuItem x:Name="RedoMenuItem" Header="_Redo" InputGestureText="Ctrl+Y" Click="EditHistoryClick" IsEnabled="False"/>
+    <Separator/>
+    <MenuItem x:Name="RestoreSourceItem" Header="Restore removed source" Click="RestoreRemovedProjectSource" IsEnabled="False"/>
+   </MenuItem>
+   <MenuItem Header="_Help">
+    <MenuItem Header="_About VCS" Click="ShowAbout"/>
+    <MenuItem Header="Open _logs" Click="ShowLogs"/>
+   </MenuItem>
+   <MenuItem x:Name="ProjectTitleItem" IsEnabled="False" Header="No project open"/>
+  </Menu>
  <Grid>
   <Grid.RowDefinitions>
    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/>
@@ -336,11 +427,11 @@
    <DockPanel x:Name="SessionHeader" Visibility="Collapsed" Margin="0,8,0,0">
     <Button x:Name="AssemblyButton" DockPanel.Dock="Right" Click="OpenSessionAssembly" Padding="12,6" Margin="8,0,0,0"
             ToolTip="Review and order ranges from all session recordings">Assembly (0)</Button>
-    <Button x:Name="OpenSessionSource" DockPanel.Dock="Right" Click="SwitchSessionSource" IsEnabled="False"
-            Padding="12,6" Margin="8,0,0,0" ToolTip="Open the chosen recording in this editing session">Open source</Button>
+    <Button x:Name="RemoveSourceButton" DockPanel.Dock="Right" Click="RemoveProjectSource" Padding="9,6" Margin="8,0,0,0" ToolTip="Remove the active recording from this project, not from disk">− Remove</Button>
+    <Button x:Name="AddSourceButton" DockPanel.Dock="Right" Click="AddProjectSources" Padding="9,6" Margin="8,0,0,0" ToolTip="Add MKV, MP4 or standalone VOB recordings from any folder">+ Add source</Button>
     <TextBlock x:Name="SessionStatus" DockPanel.Dock="Left" VerticalAlignment="Center" Foreground="{DynamicResource Accent}" Margin="0,0,12,0"/>
-    <ComboBox x:Name="SessionSources" SelectionChanged="SessionSourceSelected" Padding="8,6" Margin="0"
-              AutomationProperties.Name="Session recordings" ToolTip="Choose a recording, then Open source. Saved edits and exports apply to the active recording only."/>
+    <ComboBox x:Name="SessionSources" SelectionChanged="SessionSourceSelected" DropDownClosed="SessionSourceDropDownClosed" Padding="8,6" Margin="0"
+              AutomationProperties.Name="Session recordings" ToolTip="Choose a recording to open it immediately. Saved edits and exports apply to the active recording only."/>
    </DockPanel>
    <TextBlock x:Name="SessionScope" Visibility="Collapsed" Text="Edits and exports apply to the active recording. Assembly collects saved ranges across sources."
               Foreground="{DynamicResource Muted}" FontSize="12" Margin="0,5,0,0" TextWrapping="Wrap"/>
@@ -432,6 +523,48 @@
          <ComboBox x:Name="MonitorAudio" Margin="0,4,0,3" AutomationProperties.Name="Audio monitoring source"
           ToolTip="Current edit includes range overrides. Recording defaults auditions the recording-wide levels. Original audio bypasses them."/>
          <TextBlock x:Name="MonitorStatus" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="0,0,0,6"/>
+         <Expander x:Name="SectionsBox" Header="Audio sections · saved presets" Foreground="{DynamicResource Ink}" Margin="0,0,0,8">
+          <StackPanel Margin="0,6">
+           <TextBlock Text="FULL TRACK TO RESTORE" Style="{StaticResource Label}"/>
+           <ComboBox x:Name="SectionBase" Margin="0,4"/>
+           <TextBlock x:Name="SectionWaveHint" Text="Choose a full WAV under Replace audio below and check its offset." TextWrapping="Wrap" FontSize="12"/>
+           <TextBlock Text="GLOBAL PRESET" Style="{StaticResource Label}" Margin="0,6,0,2"/>
+           <DockPanel><Button x:Name="ApplyGlobal" Style="{StaticResource Primary}" DockPanel.Dock="Right" Content="Apply" IsEnabled="False" Tag="Global" Click="SectionCommand" Padding="8,4"/><ComboBox x:Name="GlobalPreset"/></DockPanel>
+           <TextBlock x:Name="GlobalSummary" TextWrapping="Wrap" FontSize="12"/>
+           <TextBlock Text="SAVED SECTIONS" Style="{StaticResource Label}" Margin="0,10,0,4"/>
+           <ListBox x:Name="SectionList" MouseDoubleClick="PlaySection" SelectionChanged="PickSection" MaxHeight="144" MinHeight="32" FontSize="12" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.Template>
+          <ControlTemplate TargetType="ListBox">
+           <Border Background="{DynamicResource Surface}" CornerRadius="6">
+            <ScrollViewer Template="{StaticResource PanelScroll}" Focusable="False" CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+             <ItemsPresenter/>
+            </ScrollViewer>
+           </Border>
+          </ControlTemplate>
+         </ListBox.Template><ListBox.ItemContainerStyle><Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}"><Setter Property="Padding" Value="5,3"/></Style></ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" ToolTip="{Binding}" TextWrapping="Wrap" Padding="2"/></DataTemplate></ListBox.ItemTemplate>
+           </ListBox>
+           <UniformGrid Rows="1"><Button Tag="New" Content="New section" Click="SectionCommand" Padding="4,5" Margin="1"/><Button Tag="Split" Content="Split at playhead" Click="SectionCommand" Padding="4,5" Margin="1"/></UniformGrid>
+           <UniformGrid Rows="1"><Button Content="Previous" Tag="Previous" Click="SectionCommand" Padding="3,6" Margin="1"/><Button Content="Go to In" Tag="Go to In" Click="SectionCommand" Padding="3,6" Margin="1"/><Button Content="Next" Tag="Next" Click="SectionCommand" Padding="3,6" Margin="1"/></UniformGrid>
+           <TextBox x:Name="SectionTitle" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource ButtonBrush}" CaretBrush="{DynamicResource Accent}" Padding="4" ToolTip="Section name" MaxLength="64" Margin="0,5"/>
+           <UniformGrid Rows="1"><TextBox x:Name="SectionIn" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource ButtonBrush}" CaretBrush="{DynamicResource Accent}" Padding="4" ToolTip="In · hh:mm:ss.fff"/><TextBox x:Name="SectionOut" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource ButtonBrush}" CaretBrush="{DynamicResource Accent}" Padding="4" ToolTip="Out · hh:mm:ss.fff"/></UniformGrid>
+           <UniformGrid Rows="1"><Button ToolTip="I" Content="Mark In" Tag="Mark In" Click="SectionCommand" Padding="3,6" Margin="1"/><Button ToolTip="O" Content="Mark Out" Tag="Mark Out" Click="SectionCommand" Padding="3,6" Margin="1"/></UniformGrid>
+           <UniformGrid Rows="1"><Button Content="Whole track" Tag="Whole track" Click="SectionCommand" Padding="3,6" Margin="1"/><Button Content="Copy video In/Out" Tag="Copy video In/Out" Click="SectionCommand" Padding="3,6" Margin="1"/></UniformGrid>
+           <ComboBox x:Name="SectionPolicy" Margin="0,4,0,0"/>
+           <ComboBox x:Name="SectionFade" Visibility="Collapsed"/>
+           <ComboBox x:Name="SectionMode" Margin="0,5"/>
+           <Expander Header="Filter order · first preset above" Foreground="{DynamicResource Ink}" Margin="0,3,0,6"><StackPanel><ComboBox x:Name="AppendMode" Margin="0,4"/><Button x:Name="AppendStep" ToolTipService.ShowOnDisabled="True" Content="Append filter" Tag="Append" Click="ChainCommand"/>
+<ComboBox x:Name="ChainOrder" Margin="0,4"/><UniformGrid Rows="1"><Button Click="ChainCommand" Content="Up" Tag="Up" Margin="1" Padding="2,5"/><Button Click="ChainCommand" Content="Down" Tag="Down" Margin="1" Padding="2,5"/><Button Click="ChainCommand" Content="Delete" Tag="Delete" Margin="1" Padding="2,5"/></UniformGrid><TextBlock Text="FFmpeg uses one shared custom setting per section. Silence and attenuation work alone." TextWrapping="Wrap" FontSize="12"/></StackPanel></Expander><TextBlock x:Name="UnsavedAudio" TextWrapping="Wrap" Foreground="{DynamicResource Accent}"/><CheckBox x:Name="SectionOn" Content="Enabled" Foreground="{DynamicResource Ink}" Margin="0,4"/>
+           <TextBlock Text="{Binding Text, ElementName=SectionNote}" TextWrapping="Wrap" Foreground="{DynamicResource Accent}" Margin="0,3"/>
+           <UniformGrid Rows="1"><Button x:Name="SaveSound" Content="Save new" Tag="Add" Click="SectionCommand" Padding="3,6" Margin="1"/><Button x:Name="UpdateSound" Style="{StaticResource Primary}" IsEnabled="False" Content="Update" Tag="Update" Click="SectionCommand" Padding="3,6" Margin="1"/><Button Content="Remove" Tag="Remove" Click="SectionCommand" Padding="3,6" Margin="1"/></UniformGrid>
+           <UniformGrid Rows="1"><Button x:Name="UndoAudioButton" IsEnabled="False" Content="Undo" Tag="Undo" Click="SectionCommand" Padding="3,6" Margin="1"/><Button x:Name="RedoAudioButton" IsEnabled="False" Content="Redo" Tag="Redo" Click="SectionCommand" Padding="3,6" Margin="1"/></UniformGrid>
+
+           <Button x:Name="CompareSection" Content="A/B · draft audio section" Click="CompareSectionAudio" Padding="4,6" Margin="0,5,0,2" Style="{StaticResource Primary}" IsEnabled="False" ToolTip="Compare up to 30 seconds inside the draft audio section using the selected restoration input. No settings are saved."/>
+           <CheckBox x:Name="SectionMatchAB" Content="Match mapping and levels in A" IsChecked="True" Foreground="{DynamicResource Ink}" Margin="0,3" ToolTip="A retains recording mapping, EQ, levels and the saved global preset, without this section. Uncheck for unprocessed input."/>
+           <TextBlock x:Name="SectionABStatus" TextWrapping="Wrap" Foreground="{DynamicResource Accent}" FontSize="12"/>
+           <TextBlock Text="Manage Python and audio libraries in Settings → Python setup." Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,6"/>
+          </StackPanel>
+         </Expander>
          <Expander Header="Channel mapping &amp; levels" Foreground="{DynamicResource Ink}" Margin="0,3,0,6"><StackPanel>
 <TextBlock Text="Recording defaults for MP4 and restored audio. Custom ranges can follow recording mapping or override it." TextWrapping="Wrap" FontSize="12"/>
 <ComboBox x:Name="MasterMap" Margin="0,5"/>
@@ -526,47 +659,10 @@
 <UniformGrid Rows="1"><Button Click="ReviewAction" Content="Previous" Tag="Previous" Margin="1" Padding="2,5"/><Button Click="ReviewAction" Content="Play ±2 s" Tag="Play ±2 s" Margin="1" Padding="2,5"/><Button Click="ReviewAction" Content="Next" Tag="Next" Margin="1" Padding="2,5"/></UniformGrid><UniformGrid Rows="1"><TextBox x:Name="HitStart" Padding="4" Foreground="{DynamicResource Ink}" Background="{DynamicResource CanvasBrush}" CaretBrush="{DynamicResource Accent}"/><TextBox x:Name="HitEnd" Padding="4" Foreground="{DynamicResource Ink}" Background="{DynamicResource CanvasBrush}" CaretBrush="{DynamicResource Accent}"/></UniformGrid>
 <ComboBox x:Name="Treatment" Margin="0,4"/>
 <TextBlock Text="Accept splits overlapping sections. Accept all uses detected times for all visible hits." FontSize="12" TextWrapping="Wrap"/>
-<UniformGrid Rows="1"><Button Click="ReviewAction" Content="Accept" Tag="Accept" Margin="1" Padding="2,5"/><Button Click="ReviewAction" Content="Ignore" Tag="Ignore" Margin="1" Padding="2,5"/><Button Click="ReviewAction" Content="Accept all" Tag="Accept all" Margin="1" Padding="2,5"/></UniformGrid><UniformGrid Rows="1"><Button Click="ReviewAction" Content="Reset review" Tag="Reset review" Margin="1" Padding="2,5"/><Button Click="ReviewAction" Content="Clear markers" Tag="Clear markers" Margin="1" Padding="2,5"/></UniformGrid></StackPanel></Expander><Expander x:Name="SectionsBox" Header="Audio sections · saved presets" Foreground="{DynamicResource Ink}" Margin="0,0,0,8">
-          <StackPanel Margin="0,6">
-           <TextBlock Text="FULL TRACK TO RESTORE" Style="{StaticResource Label}"/>
-           <ComboBox x:Name="SectionBase" Margin="0,4"/>
-           <TextBlock x:Name="SectionWaveHint" Text="Choose a full WAV under Replace audio below and check its offset." TextWrapping="Wrap" FontSize="12"/>
-           <TextBlock Text="GLOBAL PRESET" Style="{StaticResource Label}" Margin="0,6,0,2"/>
-           <DockPanel><Button DockPanel.Dock="Right" Content="Apply" Tag="Global" Click="SectionCommand" Padding="8,4"/><ComboBox x:Name="GlobalPreset"/></DockPanel>
-           <TextBlock x:Name="GlobalSummary" TextWrapping="Wrap" FontSize="12"/>
-           <TextBlock Text="SAVED SECTIONS" Style="{StaticResource Label}" Margin="0,10,0,4"/>
-           <ListBox x:Name="SectionList" MouseDoubleClick="PlaySection" SelectionChanged="PickSection" MaxHeight="144" MinHeight="32" FontSize="12" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-            <ListBox.Template>
-          <ControlTemplate TargetType="ListBox">
-           <Border Background="{DynamicResource Surface}" CornerRadius="6">
-            <ScrollViewer Template="{StaticResource PanelScroll}" Focusable="False" CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-             <ItemsPresenter/>
-            </ScrollViewer>
-           </Border>
-          </ControlTemplate>
-         </ListBox.Template><ListBox.ItemContainerStyle><Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}"><Setter Property="Padding" Value="5,3"/></Style></ListBox.ItemContainerStyle>
-            <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" ToolTip="{Binding}" TextWrapping="Wrap" Padding="2"/></DataTemplate></ListBox.ItemTemplate>
-           </ListBox>
-           <UniformGrid Rows="1"><Button Tag="New" Content="New section" Click="SectionCommand" Padding="4,5" Margin="1"/><Button Tag="Split" Content="Split at playhead" Click="SectionCommand" Padding="4,5" Margin="1"/></UniformGrid>
-           <UniformGrid Rows="1"><Button Content="Previous" Tag="Previous" Click="SectionCommand" Padding="3,6" Margin="1"/><Button Content="Go to In" Tag="Go to In" Click="SectionCommand" Padding="3,6" Margin="1"/><Button Content="Next" Tag="Next" Click="SectionCommand" Padding="3,6" Margin="1"/></UniformGrid>
-           <TextBox x:Name="SectionTitle" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource ButtonBrush}" CaretBrush="{DynamicResource Accent}" Padding="4" ToolTip="Section name" MaxLength="64" Margin="0,5"/>
-           <UniformGrid Rows="1"><TextBox x:Name="SectionIn" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource ButtonBrush}" CaretBrush="{DynamicResource Accent}" Padding="4" ToolTip="In · hh:mm:ss.fff"/><TextBox x:Name="SectionOut" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource ButtonBrush}" CaretBrush="{DynamicResource Accent}" Padding="4" ToolTip="Out · hh:mm:ss.fff"/></UniformGrid>
-           <UniformGrid Rows="1"><Button ToolTip="I" Content="Mark In" Tag="Mark In" Click="SectionCommand" Padding="3,6" Margin="1"/><Button ToolTip="O" Content="Mark Out" Tag="Mark Out" Click="SectionCommand" Padding="3,6" Margin="1"/></UniformGrid>
-           <UniformGrid Rows="1"><Button Content="Whole track" Tag="Whole track" Click="SectionCommand" Padding="3,6" Margin="1"/><Button Content="Copy video In/Out" Tag="Copy video In/Out" Click="SectionCommand" Padding="3,6" Margin="1"/></UniformGrid>
-           <ComboBox x:Name="SectionPolicy" Margin="0,4,0,0"/>
-           <ComboBox x:Name="SectionFade" Visibility="Collapsed"/>
-           <ComboBox x:Name="SectionMode" Margin="0,5"/>
-           <Expander Header="Filter order · first preset above" Foreground="{DynamicResource Ink}" Margin="0,3,0,6"><StackPanel><ComboBox x:Name="AppendMode" Margin="0,4"/><Button x:Name="AppendStep" ToolTipService.ShowOnDisabled="True" Content="Append filter" Tag="Append" Click="ChainCommand"/>
-<ComboBox x:Name="ChainOrder" Margin="0,4"/><UniformGrid Rows="1"><Button Click="ChainCommand" Content="Up" Tag="Up" Margin="1" Padding="2,5"/><Button Click="ChainCommand" Content="Down" Tag="Down" Margin="1" Padding="2,5"/><Button Click="ChainCommand" Content="Delete" Tag="Delete" Margin="1" Padding="2,5"/></UniformGrid><TextBlock Text="FFmpeg uses one shared custom setting per section. Silence and attenuation work alone." TextWrapping="Wrap" FontSize="12"/></StackPanel></Expander><TextBlock x:Name="UnsavedAudio" TextWrapping="Wrap" Foreground="{DynamicResource Accent}"/><CheckBox x:Name="SectionOn" Content="Enabled" Foreground="{DynamicResource Ink}" Margin="0,4"/>
-           <UniformGrid Rows="1"><Button x:Name="SaveSound" Content="Save new" Tag="Add" Click="SectionCommand" Padding="3,6" Margin="1"/><Button x:Name="UpdateSound" Content="Update" Tag="Update" Click="SectionCommand" Padding="3,6" Margin="1"/><Button Content="Remove" Tag="Remove" Click="SectionCommand" Padding="3,6" Margin="1"/></UniformGrid>
-           <UniformGrid Rows="1"><Button Content="Undo" Tag="Undo" Click="SectionCommand" Padding="3,6" Margin="1"/><Button Content="Redo" Tag="Redo" Click="SectionCommand" Padding="3,6" Margin="1"/></UniformGrid>
-
-           <TextBlock Text="Manage Python and audio libraries in Settings → Python setup." Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,6"/>
-          </StackPanel>
-         </Expander>
+<UniformGrid Rows="1"><Button Click="ReviewAction" Content="Accept" Tag="Accept" Margin="1" Padding="2,5"/><Button Click="ReviewAction" Content="Ignore" Tag="Ignore" Margin="1" Padding="2,5"/><Button Click="ReviewAction" Content="Accept all" Tag="Accept all" Margin="1" Padding="2,5"/></UniformGrid><UniformGrid Rows="1"><Button Click="ReviewAction" Content="Reset review" Tag="Reset review" Margin="1" Padding="2,5"/><Button Click="ReviewAction" Content="Clear markers" Tag="Clear markers" Margin="1" Padding="2,5"/></UniformGrid></StackPanel></Expander>
          <Expander x:Name="CleanupBox" Header="Audio restoration · FFmpeg" Foreground="{DynamicResource Ink}" Margin="0,0,0,8">
           <StackPanel Margin="0,5">
-           <TextBlock Text="Save cleanup for a video edit, or use these draft filters in the separate WAV and audio-section workflows." TextWrapping="Wrap" Margin="0,0,0,6" FontSize="12"/>
+           <TextBlock Text="Apply cleanup saves a video edit. For an audio section, choose FFmpeg and use Update or Save new above. Use the section A/B there." TextWrapping="Wrap" Margin="0,0,0,6" FontSize="12"/>
            <TextBlock Text="VIDEO EDIT SCOPE · EQ AND CLEANUP" Style="{StaticResource Label}"/>
            <ComboBox x:Name="CleanEditScope" Margin="0,4,0,6" AutomationProperties.Name="Video audio restoration scope"/>
            <TextBlock x:Name="CleanSavedSummary" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" FontSize="12" Margin="0,0,0,6"/>
@@ -591,9 +687,9 @@
             <Button x:Name="RevertCleanup" Content="Revert cleanup" Click="RevertEditCleanup" Padding="3,6" Margin="1"/>
            </UniformGrid>
            <TextBlock x:Name="CleanEditStatus" Foreground="{DynamicResource Accent}" TextWrapping="Wrap" FontSize="12" Margin="0,2"/>
-           <Button Content="Save audio-section global preset" ToolTip="Separate restored WAV/MKV workflow. Does not save video edit cleanup." Tag="ApplyFFmpeg" Click="SectionCommand" Margin="0,6,0,2"/>
-           <Button x:Name="ListenSource" Content="Preview draft filters · 30 s" ToolTip="Original source with these draft FFmpeg filters only; uses the Extract WAV scope." Padding="4,6" Margin="0,5,0,2" Click="WriteAudio"/>
-           <Button x:Name="CompareComplete" Content="Compare complete chain · A/B" ToolTip="Compare original audio with the chosen EQ scope, draft EQ, draft FFmpeg filters, mapping and levels over the same 30-second interval." Padding="4,6" Margin="0,2" Click="CompareCompleteAudio" Style="{StaticResource Primary}"/>
+           <Button x:Name="SaveGlobalFFmpeg" Content="Save audio-section global preset" ToolTip="Separate restored WAV/MKV workflow. Does not save video edit cleanup." Tag="ApplyFFmpeg" Click="SectionCommand" Margin="0,6,0,2"/>
+           <Button x:Name="ListenSource" Content="Original + draft filters · 30 s" ToolTip="Original source with these draft FFmpeg filters only; uses the Extract WAV scope." Padding="4,6" Margin="0,5,0,2" Click="WriteAudio"/>
+           <Button x:Name="CompareComplete" Content="A/B · video edit draft chain" ToolTip="Compare original audio with the chosen EQ scope, draft EQ, draft FFmpeg filters, mapping and levels over the same 30-second interval." Padding="4,6" Margin="0,2" Click="CompareCompleteAudio" Style="{StaticResource Primary}"/>
            <TextBlock x:Name="DraftPreviewStatus" Foreground="{DynamicResource Accent}" TextWrapping="Wrap" FontSize="12"/>
            <Button x:Name="SaveClean" Content="Save filtered WAV…" Padding="4,6" Margin="0,2" Click="WriteAudio"/>
            <Button x:Name="MeasureClean" Content="Measure loudness" Padding="4,6" Margin="0,2" Click="WriteAudio"/>
@@ -603,9 +699,10 @@
          <TextBlock x:Name="CleanSummary" TextWrapping="Wrap" Foreground="{DynamicResource Accent}" FontSize="12" Margin="0,0,0,6"/>
          <TextBlock Text="RESTORED AUDIO · RECORDING DEFAULTS" Style="{StaticResource Label}"/>
            <TextBlock x:Name="SectionNote" TextWrapping="Wrap" Margin="0,5" Foreground="{DynamicResource Accent}"/>
-           <Button x:Name="SectionPreview" Content="Preview restored audio · 30 s from here" Click="WriteAudio" Margin="0,3"/>
+           <Button x:Name="SectionPreview" Content="Preview saved restoration · 30 s" Click="WriteAudio" Margin="0,3"/>
            <Button x:Name="SectionWav" Content="Save restored track as WAV…" Click="WriteAudio" Margin="0,3"/>
-           <Button x:Name="SectionMux" Content="Remux restored audio to new MKV…" Click="WriteAudio" Style="{StaticResource Primary}" Margin="0,3"/>
+           <CheckBox x:Name="KeepOriginalSection" Foreground="{DynamicResource Ink}" Margin="0,5,0,4" ToolTip="For this MKV remux only. Restored audio is track 1 (default); original audio is track 2, copied without filtering. MP4 has its own option under Advanced output."> <TextBlock Text="Keep original audio as secondary track" TextWrapping="Wrap"/> </CheckBox>
+           <Button x:Name="SectionMux" Content="Remux saved restoration to MKV…" ToolTip="Render the saved audio sections, global preset and recording levels from the selected audio base. Copy the video into a new MKV." Click="WriteAudio" Style="{StaticResource Primary}" Margin="0,3"/>
          <TextBlock Margin="0,10,0,0" Text="EXTRACT WAV" Style="{StaticResource Label}"/>
          <ComboBox x:Name="WavScope" Margin="0,6" AutomationProperties.Name="WAV extraction interval"/>
          <TextBlock x:Name="WavTiming" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
@@ -623,10 +720,12 @@
          </DockPanel>
          <TextBlock Text="Positive delays sound. Negative advances it." TextWrapping="Wrap" Foreground="{DynamicResource Muted}" FontSize="12"/>
          <TextBlock x:Name="WaveDifference" Margin="0,5" TextWrapping="Wrap" Foreground="{DynamicResource Caution}"/>
-         <Button x:Name="AuditionWave" Content="Preview replacement audio" Padding="5,7" Click="Audition" Margin="0,3"/>
+         <Button x:Name="LiveReplacementWave" Content="Listen to WAV · live, unfiltered" Visibility="Collapsed" Padding="5,7" Click="Audition" Margin="0,3" ToolTip="Switch to the full WAV with its sync offset, without VCS filters or saved sections. Playback stays playing or paused."/>
+         <Button x:Name="AuditionWave" Content="Listen to WAV · live, unfiltered" Padding="5,7" Click="Audition" Margin="0,3"/>
          <Button x:Name="TestWave" Content="Save 30 s sync test…" Padding="5,7" Click="WriteAudio" Margin="0,3" ToolTip="Save up to 30 seconds from the playhead as FFV1 and PCM."/>
          <TextBlock Margin="0,8" x:Name="RemuxHint" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Muted}"/>
-         <Button x:Name="RemuxWave" Content="Remux to new MKV…" Style="{StaticResource Primary}" Padding="5,8" Click="WriteAudio"/>
+         <CheckBox x:Name="KeepOriginalWave" Foreground="{DynamicResource Ink}" Margin="0,5,0,4" ToolTip="For this MKV remux only. Restored audio is track 1 (default); original audio is track 2, copied without filtering. MP4 has its own option under Advanced output."> <TextBlock Text="Keep original audio as secondary track" TextWrapping="Wrap"/> </CheckBox>
+           <Button x:Name="RemuxWave" Content="Remux replacement WAV to MKV…" ToolTip="Replace the entire soundtrack or marked interval using the chosen WAV and optional draft filters. Copy the video into a new MKV." Style="{StaticResource Primary}" Padding="5,8" Click="WriteAudio"/>
         </StackPanel>
         <TextBlock x:Name="ToolMessage" TextWrapping="Wrap" Margin="0,9,0,5" Foreground="{DynamicResource Accent}"/>
         <Button x:Name="OpenSectionOutput" Visibility="Collapsed" Content="Open restored MKV in VCS" Click="OpenRestoredMovie" Margin="0,4"/>
@@ -745,6 +844,9 @@
             <TextBlock VerticalAlignment="Center" Width="151" Text="AAC (kbps)"/>
             <TextBox x:Name="AudioRate" Text="192" MaxLength="3" AutomationProperties.Name="AAC kbps"/>
            </DockPanel>
+           <TextBlock Text="Primary audio · MP4" Foreground="{DynamicResource Ink}" Margin="0,4"/>
+           <ComboBox x:Name="Mp4Primary" Margin="0,0,0,6" ToolTip="Choose a full replacement WAV or configure saved restoration in Audio Tools. Both use video range timing and fades."/>
+           <CheckBox x:Name="KeepOriginalMp4" Foreground="{DynamicResource Ink}" Margin="0,0,0,8" ToolTip="Export a second AAC track without restoration. If the source has a VCS Original Audio track, use that track."> <TextBlock Text="Keep original audio as secondary track" TextWrapping="Wrap"/> </CheckBox>
            <TextBlock Text="DEINTERLACING" Style="{StaticResource Label}"/>
            <ComboBox x:Name="ScanChoice" Margin="0,4,0,5" AutomationProperties.Name="MP4 deinterlacing"/>
            <TextBlock x:Name="OutputHint" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="0,0,0,6"/>
@@ -856,6 +958,7 @@
         <Button x:Name="WaveformNext" Click="WaveformNavigate" Content="›" Padding="9,4" ToolTip="Next portion" Margin="4,0,0,0"/>
         <Button x:Name="WaveformZoomOut" Click="WaveformNavigate" Content="−" Padding="9,4" ToolTip="Zoom out around playhead (− / numpad −)" Margin="8,0,0,0"/>
         <Button x:Name="WaveformZoomIn" Click="WaveformNavigate" Content="+" Padding="9,4" ToolTip="Zoom in around playhead (+ or = / numpad +)" Margin="4,0,0,0"/>
+        <TextBlock x:Name="WaveformZoomLabel" Text="1×" MinWidth="42" Margin="4,0,0,0" TextAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" ToolTip="Zoom relative to full recording"/>
         <Button x:Name="WaveformFit" Click="WaveformNavigate" Content="Fit" Padding="9,4" ToolTip="Show entire recording" Margin="4,0,0,0"/>
         <Button x:Name="WaveformFitRange" Click="WaveformNavigate" Content="Fit range" Padding="9,4" ToolTip="Show current In/Out range" Margin="4,0,0,0"/>
        </StackPanel>
@@ -911,13 +1014,13 @@
        <Button x:Name="ScreenButton" Click="MovieScreen" Margin="10,0,0,0" Padding="10,7" ToolTip="Full screen (F11) • Exit (Esc)" FontFamily="Segoe MDL2 Assets" FontSize="16" AutomationProperties.Name="Toggle full screen">&#xE740;</Button>
       </StackPanel>
       <StackPanel x:Name="PlaybackKeys" Orientation="Horizontal" DockPanel.Dock="Left">
-       <Button Click="SkipClick" Tag="-10" Padding="8,7" ToolTip="Back 10 seconds (Shift + Left)">−10 s</Button>
-       <Button Click="SkipClick" Tag="-1" Margin="4,0,0,0" Padding="8,7" ToolTip="Back 1 second (Left)">−1 s</Button>
-       <Button Click="StepClick" Tag="-1" Margin="4,0,0,0" Padding="9,7" ToolTip="Step backward by selected 1/2/4/8 frames (comma)">|◀</Button>
+       <Button x:Name="BackTen" Width="58" Click="SkipClick" Tag="-10" Padding="8,7" ToolTip="Back 10 seconds (Shift + Left)">−10 s</Button>
+       <Button x:Name="BackOne" Width="58" Click="SkipClick" Tag="-1" Margin="4,0,0,0" Padding="8,7" ToolTip="Back 1 second (Left)">−1 s</Button>
+       <Button x:Name="BackFrame" Width="53" Click="StepClick" Tag="-1" Margin="4,0,0,0" Padding="9,7" ToolTip="Step backward by selected 1/2/4/8 frames (comma)">|◀</Button>
        <Button x:Name="PlayPause" Click="PlayMovie" Style="{StaticResource Primary}" Margin="6,0,0,0" MinWidth="70" Padding="8,7" ToolTip="Play or pause (Space)"/>
-       <Button Click="StepClick" Tag="1" Margin="6,0,0,0" Padding="9,7" ToolTip="Step forward by selected 1/2/4/8 frames (period)">▶|</Button>
-       <Button Click="SkipClick" Tag="1" Margin="4,0,0,0" Padding="8,7" ToolTip="Forward 1 second (Right)">+1 s</Button>
-       <Button Click="SkipClick" Tag="10" Margin="4,0,0,0" Padding="8,7" ToolTip="Forward 10 seconds (Shift + Right)">+10 s</Button>
+       <Button x:Name="ForwardFrame" Width="53" Click="StepClick" Tag="1" Margin="6,0,0,0" Padding="9,7" ToolTip="Step forward by selected 1/2/4/8 frames (period)">▶|</Button>
+       <Button x:Name="ForwardOne" Width="58" Click="SkipClick" Tag="1" Margin="4,0,0,0" Padding="8,7" ToolTip="Forward 1 second (Right)">+1 s</Button>
+       <Button x:Name="ForwardTen" Width="58" Click="SkipClick" Tag="10" Margin="4,0,0,0" Padding="8,7" ToolTip="Forward 10 seconds (Shift + Right)">+10 s</Button>
       </StackPanel>
       <StackPanel x:Name="HistoryPanel" Orientation="Horizontal" DockPanel.Dock="Left" Visibility="Collapsed" Margin="9,0,0,0">
        <Button x:Name="UndoButton" Padding="8,7" FontFamily="Segoe MDL2 Assets" FontSize="15" Click="HistoryClick" ToolTip="Undo (Ctrl+Z)" AutomationProperties.Name="Undo">&#xE7A7;</Button>
@@ -1162,6 +1265,16 @@
       </DockPanel>
      </Border>
      <Border CornerRadius="10" Background="{DynamicResource Surface}" Padding="18,12" Margin="0,0,0,14">
+      <StackPanel>
+       <TextBlock Text="WAVEFORM CACHE" Style="{DynamicResource Label}"/>
+       <TextBlock x:Name="WaveCacheUsage" Loaded="ShowCacheUsage" TextWrapping="Wrap" Margin="0,5"/>
+       <WrapPanel>
+        <Button Content="Refresh usage" Click="ShowCacheUsage" Margin="0,3,8,0"/>
+        <Button Content="Clear cache…" Click="ClearWaveCache" Margin="0,3"/>
+       </WrapPanel>
+      </StackPanel>
+     </Border>
+     <Border CornerRadius="10" Background="{DynamicResource Surface}" Padding="18,12" Margin="0,0,0,14">
       <StackPanel x:Name="PythonSetup">
        <TextBlock Text="PYTHON SETUP · AUDIO RESTORATION AND STATIC DETECTION" Style="{StaticResource Label}" TextWrapping="Wrap"/>
        <TextBlock x:Name="PythonStatus" TextWrapping="Wrap" Margin="0,4"/>
@@ -1228,4 +1341,5 @@
    </Grid>
   </DockPanel>
  </Grid>
+ </DockPanel>
 </Window>

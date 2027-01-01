@@ -1,10 +1,10 @@
-[VHS Capture Studio v1.5.0](../README.md) · [Capture](capture.md) · [Edit](edit.md) · **Export**
+[VHS Capture Studio v1.6.0](../README.md) · [Capture](capture.md) · [Edit](edit.md) · **Export**
 
 # Export and verify
 
 Start by deciding what the finished file should contain. Steps 10 and 11 describe two alternative formats. You can make either copy directly from the master.
 
-Saved video range/recording channel mapping, EQ and FFmpeg cleanup are applied directly when exporting restored MP4s. For the separate saved audio-section workflow, [remux the restored soundtrack](audio.md#preview-and-save) and open the new MKV before exporting video ranges; avoid applying the same filters twice.
+Saved video range/recording channel mapping, EQ and FFmpeg cleanup are applied directly when exporting restored MP4s. For a single recording, Advanced output → Primary audio · MP4 can also use **Restored · saved audio sections** or **Replacement WAV · as supplied**. Optionally keep original audio as a secondary track in supported exports. [Choose the appropriate audio output](audio.md#which-settings-are-used-in-the-final-output). Cross-recording assemblies retain the earlier effective video-edit audio path; remux a restored soundtrack first if needed, and avoid applying filters twice.
 
 ## 10. Keep a lossless trim
 

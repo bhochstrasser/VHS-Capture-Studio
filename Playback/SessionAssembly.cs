@@ -40,6 +40,23 @@ internal sealed class SessionAssembly
         entries.AddRange(additions);
         return additions.Length;
     }
+    internal void Restore(IEnumerable<AssemblyEntry> snapshots)
+    {
+        var restored=snapshots.ToArray();
+        var names=new HashSet<(int,string)>();
+        foreach(var entry in restored)
+        {
+            if(entry.SourceIndex<0 || entry.SourceIndex>=sources.Count ||
+                !ReferenceEquals(entry.Source,sources[entry.SourceIndex]))
+                throw new InvalidDataException("Assembly entry does not match its source.");
+            entry.Range.Validate(entry.Source.Seconds>0?entry.Source.Seconds:double.MaxValue);
+            entry.Look.Validate();
+            if(!names.Add((entry.SourceIndex,entry.Range.Name.ToUpperInvariant())))
+                throw new InvalidDataException("Duplicate assembly entry.");
+        }
+        entries.Clear();
+        entries.AddRange(restored);
+    }
     internal AssemblyRow[] Rows()
     {
         var rows=new AssemblyRow[entries.Count];

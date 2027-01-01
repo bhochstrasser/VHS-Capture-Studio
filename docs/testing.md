@@ -1,14 +1,37 @@
-[VHS Capture Studio v1.5.0](../README.md) · [Release notes](../CHANGELOG.md)
+[VHS Capture Studio v1.6.0](../README.md) · [Release notes](../CHANGELOG.md)
 
 # Build and test on Windows
 
 Use the .NET 11 SDK, the Visual Studio .NET desktop development workload, and Inno Setup 7.1.1. See the [build prerequisites](../README.md#build-from-source).
 
-1. Open `VHSStudio.sln` and rebuild **Release**. Check for **v1.5.0** in the header and **About VCS** in both themes.
+1. Open `VHSStudio.sln` and rebuild **Release**. Check for **v1.6.0** in the header and **About VCS** in both themes.
 2. Run a short capture test or open an existing FFV1 recording with known field order. Check the dimensions, audio and field order in **Recording info**.
 3. Export a short scene with fast movement using **Auto**. For 29.97 fps interlaced NTSC, expect 59.94 fps progressive output. Listen for sync and check for uneven motion, particularly around joins.
 4. Export a lossless trim to a separate folder. Confirm that the original stays intact and that existing settings and saved ranges survive reopening.
 5. Close VCS and run `Build-Installer.cmd`. Install `bin\Installer\VCS-1.5.0-win-x64-Online-Setup.exe`. Check that the app launches, the [MIT license](../LICENSE) is beside the executable and the installed version can play a recording.
+
+## v1.6.0 release gate
+
+Run from the source directory on the Windows build machine:
+
+```powershell
+dotnet build VHSStudio.csproj -c Release
+dotnet run --project Tests/Checks.csproj -c Release -- --project-only
+dotnet run --project Tests/Checks.csproj -c Release -- --section-ab-only
+```
+
+The project-only suite includes media references, saving/backup/recovery, project membership, clean/restore re-add and descriptive history. Section A/B tests require FFmpeg and FFprobe on PATH. For wider regression testing, run the same Checks project without an option (requires its media tools); see the existing cases below.
+
+Before publishing:
+
+- Check 1.6.0 in the app header/About; test a named-project save, reopen, missing recording/WAV relink, single-to-multi-source transition, restore/fresh/cancel on re-add, and recovery from an interrupted disposable project.
+- Confirm a representative saved audio section A/B and video-edit A/B; export a restored MKV or single-source MP4 with both original and restored audio and review sync.
+- Run `Build-Installer.cmd` from the source folder. The installer and checksum should be named `VCS-1.6.0-win-x64-Online-Setup.exe` and `VCS-1.6.0-win-x64-Online-Setup.exe.sha256.txt`.
+- Smoke-test upgrading a prior installation and optional .vhs Open with association; check Settings media-tool paths and Python readiness. Confirm an existing project opens correctly and a short export verifies.
+- Inspect the generated checksum against the exact installer; do not publish an older file after a build failure.
+- Capture the final UI illustrations and activate only existing image references. Tag the verified source `v1.6.0` and publish the matching installer and SHA-256 together.
+
+The previously verified dev05a run passed 168 project/history checks and 17 section A/B checks. Five additional membership checks were added in dev05b. The final version-only change and documentation package have not been independently compiled in the preparation environment (temporary SDK unavailable); perform the release gate above.
 
 ## v1.5.0 release checks
 
@@ -385,3 +408,10 @@ In both themes check that collapsed titles and glyph circles are muted and expan
 3. Confirm Grandmas-House, Seattle-Center and any other intentionally silent range retain explicit Silence audio throughout the recording-default changes. Original audio monitoring still hears the unprocessed hum; disabled restoration still bypasses the recording mappings.
 4. Join checked silent ranges with Palmer Picnic and export restored MP4, initially using no crossfade or normalization. Listen around the boundary; the silent section should stay silent, and the voices should be restored in both channels. Verify duration and picture/audio sync. Repeat with an optional transition, if wanted. Lossless MKV should preserve original audio, including transfer hum. In session assembly, changing a linked recording mapping after adding the range marks that snapshot stale; remove/re-add to use the new mapping.
 5. Test a fresh range, initially Use recording settings. Apply only EQ or cleanup: custom range settings should be created with Use recording channel mapping selected. Existing explicit custom mappings, video, gain, limiter, EQ and cleanup must stay intact. Reset all or explicitly choose Original stereo to override recording mapping.
+
+## v1.5.1-dev01 — local development checks
+
+1. Rebuild Debug or Release and confirm the version header. At 4×, check the transport row shows −40 s, −4 s, 4-frame back/forward, +4 s and +40 s; test buttons and keyboard shortcuts. Check 1× and 8× and both themes.
+2. Choose a replacement PCM WAV, confirm its offset and preview. Enable **Keep original audio as secondary track** beside Remux to new MKV. Open the output in VLC/mpv; restored audio should play by default and original audio should be selectable. Original source must remain unchanged. Disable the checkbox and verify single-track output still works. Repeat with the saved audio-section remux.
+3. Open the dual-track MKV in VCS, add a short range, choose MP4, and enable the same option in encoder settings. Export a short test range and verify both audio tracks are present and correctly synchronized. The original should not carry the replacement filters. Test a joined range with and without a crossfade.
+4. The MP4 export option applies to single-source range exports; cross-recording assemblies and lossless working-MKV range exports are unchanged in dev01. Track selection can be tested in an external player.

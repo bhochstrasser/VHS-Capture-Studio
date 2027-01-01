@@ -23,6 +23,11 @@ public partial class MainWindow
             box.SelectionChanged+=(_,_)=>RefreshOutput();
         foreach(var box in new[]{QualityValue,VideoRate,AudioRate})
             box.TextChanged+=(_,_)=>RefreshOutput();
+        Mp4Primary.ItemsSource=new[]{"Original + saved video edits","Replacement WAV · as supplied","Restored · saved audio sections"};
+        Mp4Primary.SelectedIndex=0;
+        Mp4Primary.SelectionChanged+=(_,_)=>RefreshOutput();
+        KeepOriginalMp4.Checked+=(_,_)=>RefreshOutput();
+        KeepOriginalMp4.Unchecked+=(_,_)=>RefreshOutput();
         OutputList.SelectionChanged+=(_,_)=>OutputTitle.Text=OutputList.SelectedItem as string??"";
         try {ListOutputProfiles();}
         catch(Exception ex){App.Log(ex.ToString());OutputList.ToolTip=ex.Message;}
@@ -61,6 +66,7 @@ public partial class MainWindow
 
     private void ResetOutput(object sender,RoutedEventArgs e)
     {
+        Mp4Primary.SelectedIndex=0;
         SetFormat(true);
         PreferGpu.IsChecked=true;
     }
@@ -97,7 +103,15 @@ public partial class MainWindow
             string rate=quality?(gpu?"CQ ":"CRF ")+s.Quality:s.TargetKbps+" kbps";
             string scan=s.Scan switch {ScanMode.Auto=>"Auto",ScanMode.Field=>"Field rate",_=>"Frame rate"};
             bool audio=AudioText.Text!="No audio stream";
-            EncodeSummary.Text=$"{speed}  ·  {rate}  ·  {scan}"+(audio?$"  ·  AAC {s.AudioKbps}k":"  ·  Silent");
+            EncodeSummary.Text=$"{speed}  ·  {rate}  ·  {scan}"+(audio?$"  ·  AAC {s.AudioKbps}k"+(KeepOriginalMp4.IsChecked==true?" × 2":""):"  ·  Silent");
+            if(audio)
+            {
+                string wav=waveFile==null?"choose WAV in Audio Tools":waveFile.Name+" · "+WaveOffset.Text+" ms";
+                EncodeSummary.Text+="\nPrimary · "+(Mp4Primary.SelectedIndex switch {
+                    1=>"WAV · "+wav,
+                    2=>"Saved restoration · "+(SectionBase.SelectedIndex==1?wav:"original recording"),
+                    _=>"Original + saved video edits"});
+            }
             OutputHint.Text=s.Scan switch{
                 ScanMode.Auto=>"Interlaced NTSC → 59.94p. Progressive stays progressive.",
                 ScanMode.Field=>"Force full motion on interlaced video (NTSC 59.94p, PAL 50p).",
@@ -107,7 +121,7 @@ public partial class MainWindow
             {
                 string Size(double seconds)
                 {
-                    double mib=s.EstimatedMiB(seconds,audio);
+                    double mib=s.EstimatedMiB(seconds,audio)+(audio && KeepOriginalMp4.IsChecked==true?s.AudioKbps*1000d*seconds/(8*1024*1024):0);
                     return mib>=1024?$"{mib/1024:F2} GiB":$"{mib:F1} MiB";
                 }
                 double Duration(Cut c)=>c.End-c.Start;

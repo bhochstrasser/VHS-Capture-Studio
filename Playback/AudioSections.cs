@@ -11,6 +11,11 @@ internal sealed record SoundSection(string Name,double In,double Out,string Mode
     public string Policy {get;init;}="Override";
     public int Fade {get;init;}=50;
     public string[] Extra {get;init;}=[];
+    internal static bool Same(SoundSection? a,SoundSection? b)=>
+        a==null || b==null?a==null && b==null:a.Extra.SequenceEqual(b.Extra) && (a with{Extra=b.Extra})==b;
+    // Global sections span the whole current recording; bounds are resolved at render time.
+    internal static bool SameGlobal(SoundSection? a,SoundSection? b)=>
+        a==null || b==null?a==null && b==null:Same(a with{In=b.In,Out=b.Out},b);
     internal bool Has(string mode)=>Mode==mode || Extra.Contains(mode);
     internal bool Python=>Policy!="Bypass" && Keys.Take(7).Any(Has);
     internal string ChainLabel=>string.Join(" → ",Extra.Prepend(Mode).Select(m=>Labels[Array.IndexOf(Keys,m)]));
@@ -42,12 +47,16 @@ internal sealed partial class RangeExport
 {
     // Only edit a private PCM copy. Map video times to sample frames once.
     internal async Task Sections(Clip video,Clip input,SoundSection[] sections,string python,
-        AudioAction action,string dest,double start,double length,int offset,Action<ExportProgress> report,CancellationToken token,SoundSection? global=null,Restoration? levels=null,ReplaceConsent? consent=null)
+        AudioAction action,string dest,double start,double length,int offset,Action<ExportProgress> report,CancellationToken token,SoundSection? global=null,Restoration? levels=null,ReplaceConsent? consent=null,bool forMp4=false,double? comparisonEnd=null)
     {
         SoundSection.Validate(sections,length);
         Edits.CheckSource(video); Edits.CheckSource(input);
         bool preview=action==AudioAction.Test;
-        var jobs=sections.Where(a=>a.Enabled && (!preview || a.Out>start && a.In<start+30)).ToArray();
+        double previewEnd=comparisonEnd??Math.Min(length,start+30);
+        if(comparisonEnd!=null && (!preview || forMp4 || !double.IsFinite(start) || !double.IsFinite(previewEnd) ||
+            start<0 || previewEnd<=start || previewEnd>length+.001 || previewEnd-start>30.001))
+            throw new InvalidDataException("Choose a valid audio-section comparison interval.");
+        var jobs=sections.Where(a=>a.Enabled && (!preview || a.Out>start && a.In<previewEnd)).ToArray();
         if(global!=null)
         {
             global=global with{In=0,Out=length};
@@ -59,7 +68,7 @@ internal sealed partial class RangeExport
         // Silence is authoritative: do not run section processors that can add noise.
         if(levels.Mapping==AudioMapping.Silence)jobs=[];
         string finish=levels.Mapping==AudioMapping.Silence?"":new Restoration(Gain:levels.Gain,Limiter:levels.Limiter,Eq:levels.Eq).Audio(sampleRate:48000);
-        if(jobs.Length==0 && map=="" && finish=="")throw new IOException("No enabled section here. Move to a section first.");
+        if(comparisonEnd==null && !forMp4 && jobs.Length==0 && map=="" && finish=="")throw new IOException("No enabled section here. Move to a section first.");
         if(consent!=null)consent.Check(dest);
         else if(File.Exists(dest))throw new IOException("Choose a new filename.");
         string dir=Path.GetDirectoryName(dest)!;
@@ -68,9 +77,9 @@ internal sealed partial class RangeExport
         string wave=Path.Combine(work,"track.wav"), raw=Path.Combine(work,"section.pcm");
         try
         {
-            double context=jobs.Any(a=>a.Has("periodic"))?16:3;
+            double context=comparisonEnd!=null || jobs.Any(a=>a.Has("periodic"))?16:3;
             double window=preview?Math.Max(0,Math.Floor(start-context-offset/1000d)):0;
-            double span=preview?start+30+context-window-offset/1000d:length;
+            double span=preview?(comparisonEnd??(start+30))+context-window-offset/1000d:length;
             if(span<=0)throw new IOException("Preview precedes the audio track.");
             string stage=preview?"Preparing preview audio":"Preparing full audio track";
             report(new(stage));
@@ -198,7 +207,20 @@ internal sealed partial class RangeExport
             Edits.CheckSource(video); Edits.CheckSource(input);
             var f=new FileInfo(wave);
             var replacement=new Clip(f.Name,f.FullName,f.Length,f.LastWriteTime);
-            await AudioFile(action,video,replacement,dest,start,length,offset,consent,report,token,windowStart:window);
+            if(comparisonEnd!=null)
+            {
+                // Both A and B use the same decoded context, 48 kHz PCM and
+                // exact video-time sample interval, including offset padding.
+                long totalSamples=(long)Math.Round((previewEnd-start)*48000);
+                long skip=Absolute(start);
+                if(skip>=frames || skip+totalSamples<=0)throw new IOException("The input audio does not overlap this interval.");
+                string align=skip<0?$"adelay={-skip}S:all=1":$"atrim=start_sample={skip}";
+                await Execute(ffmpeg,["-v","error","-nostdin","-xerror","-n","-i",replacement.FullPath,
+                    "-map","0:a:0","-af",$"{align},apad,atrim=end_sample={totalSamples},asetpts=N/SR/TB",
+                    "-c:a","pcm_s16le","-rf64","never",dest],_=>{},token,true);
+            }
+            else if(forMp4)await AlignPrimary(replacement,dest,offset,length,report,token);
+            else await AudioFile(action,video,replacement,dest,start,length,offset,consent,report,token,windowStart:window);
         }
         finally {try{Directory.Delete(work,true);}catch(Exception ex){log(ex.Message);}}
     }

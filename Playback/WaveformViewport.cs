@@ -4,6 +4,10 @@ namespace Studio;
 
 internal static class WaveformViewport
 {
+    internal static string ZoomLabel(double duration,double span)
+        =>(duration>0 && span>0 && double.IsFinite(duration) && double.IsFinite(span)
+            ?Math.Max(1,duration/span):1).ToString("0.##",System.Globalization.CultureInfo.InvariantCulture)+"×";
+
     internal static double ClampStart(double duration,double span,double start)
         =>Math.Clamp(start,0,Math.Max(0,duration-span));
 

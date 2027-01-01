@@ -164,6 +164,7 @@ internal static class Transport
             ? Math.Clamp(x / width, 0, 1) * duration : 0;
 
     internal static int SpeedAt(int index) => 1 << Math.Clamp(index,0,3);
+    internal static int JumpSeconds(int seconds,int speedIndex)=>seconds*SpeedAt(speedIndex);
 
     // Single-frame commands retain legacy mpv compatibility. Multi-frame commands
     // use mpv's native count; backward steps use its precise seek mode.

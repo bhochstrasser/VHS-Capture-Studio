@@ -21,6 +21,7 @@ public partial class MainWindow
     {
         if(exporting!=null || session.Assembly.Count<2)return;
         var entries=session.Assembly.Rows().Select(r=>r.Entry).ToArray();
+        string editFolder=projectWorkingFolder??Path.Combine(App.Home,"Edits");
         OutputSettings? initial=null;
         try{if(CurrentKind!=OutputKind.Working)initial=ReadOutput();}
         catch(InvalidDataException){initial=new OutputSettings(CurrentCodec,Speed:CurrentKind==OutputKind.Software&&CurrentCodec==VideoCodec.Av1?7:6);}
@@ -35,7 +36,7 @@ public partial class MainWindow
                 exporting=operation;
                 try
                 {
-                    string result=await Task.Run(()=>writer.ExportAssembly(entries,session.Sources,Path.Combine(App.Home,"Edits"),
+                    string result=await Task.Run(()=>writer.ExportAssembly(entries,session.Sources,editFolder,
                         folder,name,kind,progress,operation.Token,videoOutput,finish));
                     lastExportFolder=folder;
                     prefs.SetAssemblyOutputFolder(folder);Save();

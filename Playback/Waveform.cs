@@ -1,3 +1,6 @@
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Runtime.InteropServices;
 using System;
 using System.Buffers.Binary;
 using System.Diagnostics;
@@ -107,5 +110,72 @@ internal sealed class WaveformEnvelope
             Kill();await process.WaitForExitAsync();
             try{await errors;}catch(Exception ex){log(ex.Message);}
         }
+    }
+
+    internal static string CacheRoot=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "VHS Capture Studio","WaveformCache");
+
+    // First audio stream only. Store a digest of the identity rather than private paths.
+    internal static string Identity(string path,TrackInfo track,double duration)
+    {
+        var file=new FileInfo(path);
+        return Identity(file.FullName,file.Length,file.LastWriteTimeUtc.Ticks,track,duration);
+    }
+    internal static string Identity(string fullPath,long bytes,long modifiedUtcTicks,TrackInfo track,double duration)
+    {
+        string data=FormattableString.Invariant($"VCSW1|{Path.GetFullPath(fullPath)}|{bytes}|{modifiedUtcTicks}|a:0|{track.Codec}|{track.Rate}|{track.Channels}|{track.Start:R}|{track.Duration:R}|{track.VideoStart:R}|{duration:R}|{MaxBins}");
+        return Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(data)));
+    }
+    internal static string CachePath(string key)=>Path.Combine(CacheRoot,key+".vcswave");
+
+    internal void SaveCache(string path,string key,CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try
+        {
+            using var body=new MemoryStream();
+            using(var w=new BinaryWriter(body,System.Text.Encoding.UTF8,true))
+            {
+                w.Write(0x31574356);w.Write(Convert.FromHexString(key));
+                w.Write(Duration);w.Write(Rate);w.Write(Channels);w.Write(FramesPerBin);w.Write(Frames);
+                w.Write(MemoryMarshal.AsBytes(min.AsSpan()));w.Write(MemoryMarshal.AsBytes(max.AsSpan()));
+            }
+            var bytes=body.GetBuffer().AsSpan(0,(int)body.Length);
+            using(var file=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+            {
+                file.Write(SHA256.HashData(bytes));
+                using var zip=new BrotliStream(file,CompressionLevel.Fastest);
+                zip.Write(bytes);
+            }
+            token.ThrowIfCancellationRequested();
+            File.Move(temp,path,true);
+        }
+        finally {try{File.Delete(temp);}catch(IOException){}}
+    }
+
+    internal static WaveformEnvelope LoadCache(string path,string key,TrackInfo track,double duration)
+    {
+        var result=new WaveformEnvelope(duration,track.Rate,track.Channels);
+        using var file=File.OpenRead(path);
+        if(file.Length>4000000)throw new InvalidDataException("Oversized waveform cache.");
+        byte[] digest=new byte[32];file.ReadExactly(digest);
+        // Bound decompression by the expected envelope, never by an untrusted header.
+        byte[] bytes=new byte[68+8*result.min.Length];
+        using var zip=new BrotliStream(file,CompressionMode.Decompress);
+        zip.ReadExactly(bytes);
+        if(zip.ReadByte()!=-1||!SHA256.HashData(bytes).AsSpan().SequenceEqual(digest))
+            throw new InvalidDataException("Waveform checksum mismatch.");
+        using var r=new BinaryReader(new MemoryStream(bytes));
+        if(r.ReadInt32()!=0x31574356||Convert.ToHexString(r.ReadBytes(32))!=key||
+           r.ReadDouble()!=duration||r.ReadInt32()!=track.Rate||r.ReadInt32()!=track.Channels||
+           r.ReadInt64()!=result.FramesPerBin)throw new InvalidDataException("Waveform metadata changed.");
+        result.Frames=r.ReadInt64();
+        if(result.Frames<=0||result.Frames>result.expected||result.expected-result.Frames>Math.Max(1,track.Rate/100))
+            throw new InvalidDataException("Incomplete waveform.");
+        r.BaseStream.ReadExactly(MemoryMarshal.AsBytes(result.min.AsSpan()));
+        r.BaseStream.ReadExactly(MemoryMarshal.AsBytes(result.max.AsSpan()));
+        return result;
     }
 }

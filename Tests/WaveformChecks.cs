@@ -17,6 +17,23 @@ internal static class WaveformChecks
         check(stereo.Peak(0,0,1)==(-.8f,0f)&&stereo.Peak(1,0,1)==(0f,.6f)
             &&stereo.Peak(0,1,3)==(0f,.9f)&&stereo.Peak(1,2,3)==(-.7f,0f),
             "Waveform signed stereo peaks remain independent");
+        var mock=new TrackInfo("pcm",1000,2,0,.025,"ffv1",0,.025);
+        string identityFile=Path.Combine(root,"identity.bin");
+        File.WriteAllBytes(identityFile,bytes);
+        string key=WaveformEnvelope.Identity(identityFile,mock,.025);
+        string cache=Path.Combine(root,"test.vcswave");
+        stereo.SaveCache(cache,key,default);
+        var hit=WaveformEnvelope.LoadCache(cache,key,mock,.025);
+        check(hit.Frames==25 && Enumerable.Range(0,3).All(i=>Enumerable.Range(0,2).All(c=>
+            stereo.Peak(c,i,i+1)==hit.Peak(c,i,i+1))),"Cached stereo peaks round-trip exactly");
+        File.AppendAllText(identityFile,"x");
+        check(key!=WaveformEnvelope.Identity(identityFile,mock,.025),"Changed source invalidates cache");
+        var damaged=File.ReadAllBytes(cache);damaged[0]^=1;File.WriteAllBytes(cache,damaged);
+        bool rejected=false;
+        try{WaveformEnvelope.LoadCache(cache,key,mock,.025);}catch(InvalidDataException){rejected=true;}
+        check(rejected,"Damaged cache rejected");
+        stereo.SaveCache(cache,key,default);
+        check(WaveformEnvelope.LoadCache(cache,key,mock,.025).Frames==25,"Damaged entry replaced");
         var longFilm=new WaveformEnvelope(7200,48000,2);
         check((7200L*48000+longFilm.FramesPerBin-1)/longFilm.FramesPerBin<=WaveformEnvelope.MaxBins,
             "Two-hour waveform has bounded envelope memory");

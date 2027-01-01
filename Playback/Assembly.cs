@@ -90,15 +90,16 @@ internal sealed record Finishing(bool FadeIn=false,bool FadeOut=false,bool Norma
 internal sealed partial class RangeExport
 {
     // Independent input seeks let ranges overlap or play in any order. Encode only once.
-    internal static List<string> Joined(string path,Cut[] cuts,OutputKind kind,PlaybackInfo info, string output,Restoration defaults,Finishing finish,OutputSettings? options=null)
-        =>JoinedCore(cuts.Select(_=>path).ToArray(),cuts,kind,info,output,cuts.Select(c=>c.Effective(defaults)).ToArray(),finish,options);
+    internal static List<string> Joined(string path,Cut[] cuts,OutputKind kind,PlaybackInfo info, string output,Restoration defaults,Finishing finish,OutputSettings? options=null,int originalIndex=-1,string? primaryWave=null)
+        =>JoinedCore(cuts.Select(_=>path).ToArray(),cuts,kind,info,output,cuts.Select(c=>c.Effective(defaults)).ToArray(),finish,options,originalIndex:originalIndex,primaryWave:primaryWave);
 
     // Session export has independently validated compatible source properties.
     // Pass the exact source and effective restoration for each ordered entry.
     private static List<string> JoinedCore(string[] paths,Cut[] cuts,OutputKind kind,PlaybackInfo info,string output,
-        Restoration[] looks,Finishing finish,OutputSettings? options,bool session=false)
+        Restoration[] looks,Finishing finish,OutputSettings? options,bool session=false,int originalIndex=-1,string? primaryWave=null)
     {
         bool audio=info.Audio!="No audio stream",working=kind==OutputKind.Working;
+        bool dual=audio && !working && originalIndex>=0;
         var source=info.Frame;
         if(cuts.Length<2 || !source.Known)throw new InvalidDataException("Joining needs two or more ranges and source dimensions.");
         var args=new List<string>{"-nostdin","-hide_banner","-loglevel","error","-xerror","-n","-progress","pipe:1","-filter_complex_threads","4"};
@@ -135,7 +136,7 @@ internal sealed partial class RangeExport
             {
                 if(Deinterlace(info.Interlaced,mode) is {Length:>0} deint)v.Add(deint.Replace("fps=source_fps","fps="+fps));
                 if(looks[i].Video(source) is {Length:>0} filters)v.Add(filters);
-                if(audio && looks[i].Audio(sampleRate:info.AudioRate,includeCleanup:true) is {Length:>0} sound)a.Add(sound);
+                if(audio && primaryWave==null && looks[i].Audio(sampleRate:info.AudioRate,includeCleanup:true) is {Length:>0} sound)a.Add(sound);
                 if(sizes[i]!=canvas)
                 {
                     double ratio=sizes[i].Aspect/canvas.Aspect;
@@ -147,7 +148,7 @@ internal sealed partial class RangeExport
             }
             if(session && working)
                 v.Add(Invariant($"setsar={source.Aspect*source.Height/source.Width:0.############}:max=10000,format={info.PixelFormat}"));
-            if(audio && (session || (!working && looks.Any(r=>r.StereoMapping))))
+            if(audio && primaryWave==null && (session || (!working && looks.Any(r=>r.StereoMapping))))
             {
                 // A channel mapping override can expand mono to stereo. Make
                 // every MP4 input use the same layout; lossless retains layout.
@@ -174,14 +175,20 @@ internal sealed partial class RangeExport
             if(audio)
             {
                 a.Add($"apad=whole_dur={d},atrim=duration={d},asetpts=PTS-STARTPTS");
-                graph.Add($"[{i}:a:0]"+string.Join(",",a)+$"[a{i}]");
+                graph.Add($"[{(primaryWave==null?i:i+cuts.Length)}:a:0]"+string.Join(",",a)+$"[a{i}]");
                 links+=$"[a{i}]";
+                if(dual)
+                {
+                    graph.Add($"[{i}:a:{originalIndex}]aresample=async=1:first_pts=0,"+
+                        (blend?"aresample=48000,":"")+$"apad=whole_dur={d},atrim=duration={d},asetpts=PTS-STARTPTS[raw{i}]");
+                    links+=$"[raw{i}]";
+                }
             }
         }
         if(blend)
         {
             double elapsed=cuts[0].End-cuts[0].Start;
-            string video="v0",sound="a0";
+            string video="v0",sound="a0",raw="raw0";
             for(int i=1;i<cuts.Length;i++)
             {
                 double overlap=edges[i];
@@ -191,12 +198,18 @@ internal sealed partial class RangeExport
                 string na=i==cuts.Length-1?"audio":"mixa"+i;
                 graph.Add($"[{video}][v{i}]xfade=transition=fade:duration={Seconds(overlap)}:offset={Seconds(Math.Max(0,elapsed))},fps={fps}[{nv}]");
                 if(audio)graph.Add($"[{sound}][a{i}]acrossfade=d={Seconds(overlap)}[{na}]");
+                if(dual)
+                {
+                    string nr=i==cuts.Length-1?"original":"mixraw"+i;
+                    graph.Add($"[{raw}][raw{i}]acrossfade=d={Seconds(overlap)}[{nr}]");
+                    raw=nr;
+                }
                 video=nv;
                 sound=na;
                 elapsed+=cuts[i].End-cuts[i].Start;
             }
         }
-        else graph.Add(links+$"concat=n={cuts.Length}:v=1:a={(audio?1:0)}[video]"+(audio?"[audio]":""));
+        else graph.Add(links+$"concat=n={cuts.Length}:v=1:a={(dual?2:audio?1:0)}[video]"+(audio?"[audio]":"")+(dual?"[original]":""));
         string Map(string name,bool sound)
         {
             var fx=working?"":finish.Effects(total,sound,edges[0],edges[^1]);
@@ -207,8 +220,16 @@ internal sealed partial class RangeExport
         }
         var videoMap=Map("video",false);
         var audioMap=audio?Map("audio",true):"";
+        if(primaryWave!=null)
+            foreach(var c in cuts)
+                args.AddRange(["-ss",Seconds(c.Start),"-t",Seconds(c.End-c.Start),"-i",primaryWave]);
         args.AddRange(["-filter_complex",string.Join(";",graph),"-map",videoMap]);
         if(audio)args.AddRange(["-map",audioMap]);
+        if(dual)
+        {
+            args.AddRange(["-map","[original]"]);
+            LabelDualAudio(args,true);
+        }
         // Each lossless assembly input already has its own bounded seek and
         // trim. Concat can round segment endpoints up to a frame boundary,
         // so capping the aggregate duration can discard the last selected frame.
